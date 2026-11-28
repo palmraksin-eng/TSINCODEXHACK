@@ -207,8 +207,10 @@ body { background: #eef1e8; color: #2d372f; }
 .family-title .avatar { background: #dce7ce; }
 .status-card { background: #e4ecd9; border-color: #cbd8bc; }.status-card strong { color: #344631; }.status-card p { color: #65725f; }
 .status-card.watch { background: #faecd6; border-color: #ead5b4; }.status-card.urgent { background: #f8e4dd; border-color: #e9c9be; }
-.family-tabs { border-color: #e2e5db; }
-.family-tabs button { color: #737c70; }.family-tabs button.active { color: #536d46; background: #e6ecd9; border-color: #d0dac0; }
+.family-tabs { display: flex; align-items: center; gap: 8px; width: max-content; max-width: 100%; margin: 0 0 16px; padding: 5px; border: 1px solid #e2e5db; border-radius: 14px; background: #e9ecdf; }
+.family-tabs button { appearance: none; display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 15px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: #737c70; font: inherit; font-size: .8rem; font-weight: 650; white-space: nowrap; transition: background .15s ease,border-color .15s ease,box-shadow .15s ease; }
+.family-tabs button:hover { background: #f5f6f0; }
+.family-tabs button.active { color: #536d46; background: #fffefa; border-color: #d0dac0; box-shadow: 0 2px 6px #47553b12; }
 .medication-calendar { background: #fffefa; }
 .calendar-legend { color: #687264; }.calendar-key.status-taken { background: #7b9c61; }.calendar-key.status-missed { background: #cf6c58; }.calendar-key.status-partial { background: #e0ad51; }.calendar-key.status-unlogged { background: #a5aaa1; }
 .calendar-month,.calendar-day-details { border-color: #e4e6dc; background: #f8f8f2; }
@@ -270,6 +272,7 @@ details summary,.text-link { color: #627b50; }.family-summary pre { color: #424d
   .metric-tile strong { font-size: 1.2rem; }.metric-tile div span { font-size: .62rem; }
   .calendar-layout { grid-template-columns: 1fr; }.calendar-month,.calendar-day-details { padding: 11px; }.calendar-grid { gap: 4px; }
   .topbar { background: #fbfbf7; }
+  .family-tabs { width: 100%; }.family-tabs button { flex: 1; white-space: normal; }
   .queue-row { padding: 7px; gap: 5px; }.queue-select { grid-template-columns: 35px minmax(0,1fr) auto; gap: 6px; }.queue-select .avatar { width: 34px; height: 34px; font-size: 1rem; }
   .queue-contact span { max-width: 62px; font-size: .56rem; }
   .head-actions { width: 100%; }.head-actions button,.head-actions label { flex: 1; justify-content: center; }
