@@ -1,7 +1,7 @@
 import type { CallExtraction, TranscriptTurn } from "@care/shared";
 import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
 import { attachDirector } from "./browser-director.js";
-import { hasSpeechWords } from "./director.js";
+import { hasSpeechWords, type CallEndReason } from "./director.js";
 import { createCallDiagnostics } from "./diagnostics.js";
 import { collectTranscript, type TimedTranscriptEvent, type TranscriptEvent } from "./transcript.js";
 
@@ -15,7 +15,7 @@ const debug = new URLSearchParams(window.location.search).get("debug") === "1";
 const diagnostics = createCallDiagnostics();
 
 type Session = { value: string; callId: string; elderId: string; expectedMedications: string[]; instructions: string };
-type PendingCall = { callId: string; elderId: string; startedAt: string; transcript: TranscriptTurn[] };
+type PendingCall = { callId: string; elderId: string; startedAt: string; transcript: TranscriptTurn[]; endReason: CallEndReason };
 type Call = {
   session: Session;
   startedAt: string;
@@ -82,21 +82,24 @@ function closeCall(call: Call) {
   audio.srcObject = null;
 }
 
-async function endCall(call: Call, drainTranscript = true) {
+async function endCall(call: Call, reason: CallEndReason) {
   if (active !== call) return;
   call.stopDirector?.();
   diagnostics.stop();
+  diagnostics.showEndReason(reason);
+  console.info("Call ended", { callId: call.session.callId, reason });
   active = undefined;
   hangupButton.disabled = true;
   status.textContent = "Finishing the check-in…";
   for (const track of call.microphone.getTracks()) track.stop();
-  if (drainTranscript) await new Promise((resolve) => setTimeout(resolve, 1200));
+  if (reason !== "channel closed") await new Promise((resolve) => setTimeout(resolve, 1200));
   closeCall(call);
   pending = {
     callId: call.session.callId,
     elderId: call.session.elderId,
     startedAt: call.startedAt,
     transcript: collectTranscript(call.events),
+    endReason: reason,
   };
   await saveCall(pending);
 }
@@ -138,7 +141,7 @@ async function startCall() {
     for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
 
     const channel = peer.createDataChannel("oai-events");
-    const director = attachDirector(channel, session, () => void endCall(current), (decision, detail) => {
+    const director = attachDirector(channel, session, (reason) => void endCall(current, reason), (decision, detail) => {
       diagnostics.showDirector(director.progress(), decision);
       if (debug) console.debug("Call director", decision, detail);
     });
@@ -149,7 +152,9 @@ async function startCall() {
       diagnostics.observe(event);
       if (debug) console.debug("Realtime event", event.type);
       director.observe(event);
-      if (event.type === "conversation.item.input_audio_transcription.completed" && !hasSpeechWords(event.transcript)) return;
+      if (event.type === "conversation.item.input_audio_transcription.completed" &&
+          (!hasSpeechWords(event.transcript) ||
+           (director.progress().closing && /^(?:ฮิฮิ|เอ่อ)[\s\p{P}]*$/u.test(event.transcript.trim())))) return;
       switch (event.type) {
         case "conversation.item.added":
         case "conversation.item.created":
@@ -183,13 +188,12 @@ async function startCall() {
       hangupButton.disabled = false;
       status.textContent = "Check-in in progress.";
       current.timeout = setTimeout(() => {
-        if (director.progress().closing) current.timeout = setTimeout(() => void endCall(current), 15000);
-        else void endCall(current);
+        if (!director.progress().closing) void endCall(current, "4-minute limit");
       }, 4 * 60 * 1000);
       director.start();
     };
     channel.onclose = () => {
-      if (active === current && !hangupButton.disabled) void endCall(current, false);
+      if (active === current && !hangupButton.disabled) void endCall(current, "channel closed");
     };
 
     const offer = await peer.createOffer();
@@ -221,5 +225,5 @@ async function startCall() {
 
 startButton.addEventListener("click", () => void startCall());
 hangupButton.addEventListener("click", () => {
-  if (active) void endCall(active);
+  if (active) void endCall(active, "user hung up");
 });

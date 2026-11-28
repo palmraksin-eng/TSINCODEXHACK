@@ -19,14 +19,29 @@ export function isAffirmation(text: string): boolean {
   return affirmationStart.test(normalized) && !correction.test(normalized);
 }
 
+function bare(text: string): string {
+  return text.replace(/[\p{P}\s]/gu, "");
+}
+
+function hasContent(text: string): boolean {
+  const words = bare(text).replace(/(?:ค่ะ|คะ|ครับ|นะ|จ้ะ|จ้า)+$/u, "");
+  return !affirmationOnly.test(text) && !/^(?:อ|อืม|เอ่อ|อ้อ)+$/u.test(words) &&
+    (words.match(/\p{L}/gu)?.length ?? 0) >= 3;
+}
+
 export function guardEvidence(extraction: CallExtraction, transcript: TranscriptTurn[]): CallExtraction {
-  const confirmations: { question: string; reply: string }[] = [];
+  const confirmations: { question: string; reply: string; original?: string }[] = [];
   const evidenceLines = transcript.flatMap(({ speaker, text }, index) => {
     const line = normalize(text);
     const reply = transcript[index + 1];
-    if (speaker === "elder") return affirmationOnly.test(line) ? [] : [line];
+    if (speaker === "elder") return hasContent(line) ? [line] : [];
     if (reply?.speaker === "elder" && confirmationQuestion.test(line) && isAffirmation(reply.text)) {
-      confirmations.push({ question: text, reply: normalize(reply.text) });
+      const previous = transcript[index - 1];
+      confirmations.push({
+        question: text,
+        reply: normalize(reply.text),
+        original: previous?.speaker === "elder" ? normalize(previous.text) : undefined,
+      });
       return [line];
     }
     return [];
@@ -35,11 +50,10 @@ export function guardEvidence(extraction: CallExtraction, transcript: Transcript
   const resolveEvidence = (evidence: string | null): string | null => {
     const quote = normalize(evidence ?? "");
     if (!quote) return null;
-    if (!affirmationOnly.test(quote)) return evidenceLines.some((line) => line.includes(quote)) ? evidence : null;
+    if (hasContent(quote)) return evidenceLines.some((line) => line.includes(quote)) ? evidence : null;
 
-    const bare = (text: string) => text.replace(/[.!?,…]/gu, "").replace(/\s+/gu, "");
     const matches = new Set(confirmations
-      .filter(({ reply }) => bare(reply) === bare(quote))
+      .filter(({ reply, original }) => bare(reply) === bare(quote) || (original && bare(original) === bare(quote)))
       .map(({ question }) => question));
     // A bare yes cannot identify which fact was confirmed when multiple distinct questions match it.
     return matches.size === 1 ? (matches.values().next().value ?? null) : null;

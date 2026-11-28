@@ -107,6 +107,7 @@ export function createCallDiagnostics() {
   });
   const events = document.querySelector("#realtime-events")!;
   const lastResponse = document.querySelector("#last-response")!;
+  const endReason = document.querySelector("#end-reason")!;
   const lastError = document.querySelector("#last-error")!;
   const nextTopic = document.querySelector("#next-topic")!;
   const covered = document.querySelector("#covered-topics")!;
@@ -157,6 +158,7 @@ export function createCallDiagnostics() {
     }
     events.replaceChildren();
     lastResponse.textContent = "No response yet.";
+    endReason.textContent = "—";
     lastError.textContent = "None.";
     nextTopic.textContent = "—";
     covered.textContent = "None";
@@ -230,5 +232,9 @@ export function createCallDiagnostics() {
     if (lastDecision) decision.textContent = lastDecision;
   }
 
-  return { start, stop, observe, showDirector, setSource: meter.setSource };
+  function showEndReason(reason: string) {
+    endReason.textContent = reason;
+  }
+
+  return { start, stop, observe, showDirector, showEndReason, setSource: meter.setSource };
 }

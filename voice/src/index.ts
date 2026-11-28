@@ -57,7 +57,9 @@ app.post("/calls/:id/finish", express.json({ limit: "128kb" }), async (request, 
   }
 
   try {
-    const record = await finishCall({ callId, ...input.data });
+    const { endReason, ...call } = input.data;
+    if (endReason) console.info("Call ended", { callId, reason: endReason });
+    const record = await finishCall({ callId, ...call });
     response.set("Cache-Control", "no-store").json({ extraction: record.extraction });
   } catch {
     response.status(502).json({ error: "Could not finish the check-in. Check the voice server and retry." });

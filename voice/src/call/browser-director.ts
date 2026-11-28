@@ -11,6 +11,7 @@ import {
   recordUnclearAnswer,
   silenceInstruction,
   SILENCE_INTERVAL_MS,
+  type CallEndReason,
 } from "./director.js";
 import { OPENING_GREETING } from "./instructions.js";
 
@@ -25,7 +26,7 @@ const RESPONSE_ACK_WAIT_MS = 2500;
 export function attachDirector(
   channel: RTCDataChannel,
   session: DirectorSession,
-  endCall: () => void,
+  endCall: (reason: CallEndReason) => void,
   log: (decision: string, detail?: unknown) => void,
 ) {
   const initialState = createDirectorState(session.expectedMedications);
@@ -39,8 +40,8 @@ export function attachDirector(
   let generating: string | undefined;
   let greetingResponse: string | undefined;
   let playing: string | undefined;
-  let closing = false;
-  let recap: { responseId?: string } | undefined;
+  let closing: "declined" | "emergency" | undefined;
+  let recap: { attempt: "1" | "2"; responseId?: string; audioStarted?: boolean } | undefined;
   let queuedReply: string | undefined;
   let waitingForDecline: PendingDecline | undefined;
   let lastElderItem: string | undefined;
@@ -89,27 +90,43 @@ export function attachDirector(
     send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } });
   }
 
-  function finish() {
+  function finish(reason: CallEndReason) {
     stop();
-    endCall();
+    endCall(reason);
   }
 
   function startRecap() {
-    recap = {};
+    requestRecap("1");
+  }
+
+  function requestRecap(attempt: "1" | "2") {
+    recap = { attempt };
     queuedReply = undefined;
     send({
       type: "response.create",
       response: {
-        instructions: `${session.instructions}\nFor this response: ${closingInstruction(state)}`,
-        metadata: { director_closing: "1" },
+        instructions: `${session.instructions}\nFor this response: ${closingInstruction(state, attempt === "2")}`,
+        metadata: { director_closing: attempt },
         tool_choice: "none",
       },
     });
-    closingTimeout = setTimeout(() => {
-      log("closing playback timeout");
-      finish();
-    }, 15000);
-    log("closing recap requested");
+    closingTimeout = setTimeout(recoverRecap, 4000);
+    log(attempt === "1" ? "closing recap requested" : "closing recap retried");
+  }
+
+  function recoverRecap() {
+    if (!recap) return;
+    clearTimeout(closingTimeout);
+    if (recap.attempt === "2") {
+      finish("recap timeout");
+      return;
+    }
+    // Free a stalled generation slot before requesting the retry. Audio that
+    // has started clears this timeout, so the retry never interrupts playback.
+    if (recap.responseId && generating === recap.responseId) {
+      send({ type: "response.cancel", response_id: recap.responseId });
+    }
+    requestRecap("2");
   }
 
   function queueReply(instruction: string, fromElder = false) {
@@ -146,7 +163,7 @@ export function attachDirector(
 
   function decideEnding(callId: string, reason: unknown) {
     const allowed = canEnd(state, reason, elderText());
-    if (allowed && reason !== "completed") closing = true;
+    if (allowed && (reason === "declined" || reason === "emergency")) closing = reason;
     log(allowed ? "ending allowed" : "ending denied", reason);
     if (allowed) {
       replyToTool(callId, reason === "completed" ? "The app will handle the closing recap." : "Ending accepted.");
@@ -221,7 +238,7 @@ export function attachDirector(
     if (requestedUntil !== undefined) nextAt = Math.min(nextAt, requestedUntil);
     if (!playing && !generating && requestedUntil === undefined) {
       if (closing) {
-        finish();
+        finish(closing);
         return;
       }
       if (!speakingItem) {
@@ -235,7 +252,7 @@ export function attachDirector(
           if (lastElderItem === itemId) decideEnding(callId, "declined");
           else replyToTool(callId, "The elder continued speaking. Listen before requesting an ending.");
           if (closing) {
-            finish();
+            finish(closing);
             return;
           }
         }
@@ -269,6 +286,9 @@ export function attachDirector(
 
   function observe(event: RealtimeServerEvent) {
     if (stopped) return;
+    if (recap && (event.type === "input_audio_buffer.speech_started" ||
+        event.type === "input_audio_buffer.speech_stopped" ||
+        event.type === "conversation.item.input_audio_transcription.completed")) return;
     switch (event.type) {
       case "input_audio_buffer.speech_started":
         speakingItem = event.item_id;
@@ -296,13 +316,13 @@ export function attachDirector(
         requestedUntil = undefined;
         generating = event.response.id;
         if (event.response.metadata?.director_greeting) greetingResponse = event.response.id;
-        if (recap && event.response.metadata?.director_closing) recap.responseId = event.response.id;
+        if (recap && event.response.metadata?.director_closing === recap.attempt) recap.responseId = event.response.id;
         break;
       case "response.done": {
         const { id, status, output, metadata } = event.response;
         if (id === generating) generating = undefined;
         if (recap) {
-          if (id && metadata?.director_closing) recap.responseId = id;
+          if (id && metadata?.director_closing === recap.attempt) recap.responseId = id;
           break;
         }
         if (status !== "completed" || !id || cleared.has(id)) break;
@@ -317,13 +337,16 @@ export function attachDirector(
       }
       case "output_audio_buffer.started":
         playing = event.response_id;
+        if (recap?.responseId === event.response_id) {
+          recap.audioStarted = true;
+          clearTimeout(closingTimeout);
+        }
         break;
       case "output_audio_buffer.stopped":
         if (playing === event.response_id) playing = undefined;
         lastActivityAt = performance.now();
-        if (recap?.responseId === event.response_id && !cleared.has(event.response_id)) {
-          log("closing audio finished");
-          finish();
+        if (recap?.responseId === event.response_id && recap.audioStarted && !cleared.has(event.response_id)) {
+          finish("recap finished");
           return;
         }
         if (event.response_id === greetingResponse && !cleared.has(event.response_id)) {
@@ -335,6 +358,7 @@ export function attachDirector(
         // Observe a server-side clear for diagnostics. Never request a clear or cancel.
         cleared.add(event.response_id);
         if (playing === event.response_id) playing = undefined;
+        if (recap?.responseId === event.response_id) recoverRecap();
         break;
       default:
         return;
@@ -353,7 +377,7 @@ export function attachDirector(
       next: nextTopic(state)?.id,
       covered: initialState.remaining.filter(({ id }) => !state.remaining.some((topic) => topic.id === id))
         .map(({ id }) => id),
-      closing: closing || recap !== undefined,
+      closing: closing !== undefined || recap !== undefined,
     };
   }
 

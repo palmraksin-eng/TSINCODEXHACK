@@ -244,6 +244,7 @@ test("requests one app-driven recap and hangs up only after that response's play
   expect(end).not.toHaveBeenCalled();
 
   receive({ type: "response.created", response: { id: "recap", metadata: { director_closing: "1" } } });
+  receive({ type: "output_audio_buffer.started", response_id: "recap" });
   receive({ type: "response.done", response: { id: "recap", status: "completed", output: [
     { type: "function_call", call_id: "duplicate-end", name: "end_check_in", arguments: '{"reason":"completed"}' },
   ] } });
@@ -251,16 +252,44 @@ test("requests one app-driven recap and hangs up only after that response's play
   expect(end).not.toHaveBeenCalled();
   expect(sent().some(({ item }) => item?.call_id === "duplicate-end")).toBe(false);
   receive({ type: "output_audio_buffer.stopped", response_id: "recap" });
-  expect(end).toHaveBeenCalledOnce();
+  expect(end).toHaveBeenCalledExactlyOnceWith("recap finished");
 });
 
-test("starts a recap when all topics are covered and times out if playback never finishes", async () => {
+test("retries a recap once when audio never starts, then reports timeout", async () => {
   const call = mockDirector();
   completeTopics(call);
   call.receive({ type: "output_audio_buffer.stopped", response_id: "last-check-in" });
   expect(call.sent().at(-1).response.metadata).toEqual({ director_closing: "1" });
-  await vi.advanceTimersByTimeAsync(14999);
+  call.receive({ type: "response.created", response: { id: "stalled", metadata: { director_closing: "1" } } });
+  await vi.advanceTimersByTimeAsync(3999);
   expect(call.end).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1);
-  expect(call.end).toHaveBeenCalledOnce();
+  expect(call.sent().at(-2)).toEqual({ type: "response.cancel", response_id: "stalled" });
+  expect(call.sent().at(-1).response).toMatchObject({
+    metadata: { director_closing: "2" },
+    instructions: expect.stringContaining("Say goodbye in one short sentence, mentioning the key facts"),
+  });
+  await vi.advanceTimersByTimeAsync(3999);
+  expect(call.end).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(call.end).toHaveBeenCalledExactlyOnceWith("recap timeout");
+});
+
+test("successful retry waits for its audio to finish and ignores elder filler", async () => {
+  const call = mockDirector();
+  completeTopics(call);
+  call.receive({ type: "output_audio_buffer.stopped", response_id: "last-check-in" });
+  await vi.advanceTimersByTimeAsync(4000);
+  call.receive({ type: "response.created", response: { id: "late-first", metadata: { director_closing: "1" } } });
+  call.receive({ type: "output_audio_buffer.stopped", response_id: "late-first" });
+  expect(call.end).not.toHaveBeenCalled();
+  call.receive({ type: "response.created", response: { id: "retry", metadata: { director_closing: "2" } } });
+  call.receive({ type: "output_audio_buffer.started", response_id: "retry" });
+  const sentWhilePlaying = call.sent().length;
+  hear(call, "filler", "ฮิฮิ");
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(call.sent()).toHaveLength(sentWhilePlaying);
+  expect(call.end).not.toHaveBeenCalled();
+  call.receive({ type: "output_audio_buffer.stopped", response_id: "retry" });
+  expect(call.end).toHaveBeenCalledExactlyOnceWith("recap finished");
 });

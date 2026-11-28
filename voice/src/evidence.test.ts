@@ -88,3 +88,25 @@ test("replaces an appointment's bare affirmation with its confirmed question", (
   expect(guardEvidence(extracted, [yes]).appointments).toEqual([]);
   expect(guardEvidence(extracted, [restatement, yes, turn("ai", question), yes]).appointments).toEqual([]);
 });
+
+test("a clipped filler cannot support a dose after a leading question", () => {
+  const entry = { name: "Amlodipine", status: "taken" as const, evidence: "อค่ะ" };
+  const turns = [turn("ai", "ทานยาความดันแล้วใช่ไหมคะ"), turn("elder", "อค่ะ")];
+  expect(guardEvidence({ ...extraction, medication: [entry] }, turns).medication)
+    .toEqual([{ ...entry, status: "unclear", evidence: null }]);
+});
+
+test("a short negative answer can use its affirmed medicine restatement", () => {
+  const question = "ยังไม่ได้ทานยาเบาหวานใช่ไหมคะ";
+  const entry = { name: "Metformin", status: "not_taken" as const, evidence: "ยังค่ะ" };
+  const turns = [
+    turn("ai", "ทานยาเบาหวานแล้วหรือยังคะ"),
+    turn("elder", "ยังค่ะ"),
+    turn("ai", question),
+    turn("elder", "ใช่ค่ะ"),
+  ];
+  expect(guardEvidence({ ...extraction, medication: [entry] }, turns).medication)
+    .toEqual([{ ...entry, evidence: question }]);
+  expect(guardEvidence({ ...extraction, medication: [entry] }, turns.slice(0, 2)).medication[0].status)
+    .toBe("unclear");
+});

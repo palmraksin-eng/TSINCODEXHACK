@@ -11,7 +11,7 @@ test("tracks each topic independently and gives a Thai hint for the next one", (
   const started = coverTopic(initial, "feeling");
   expect(nextTopic(started)).toEqual({
     id: "medication:Amlodipine",
-    hint: "ถามว่าทานยาความดันแล้วหรือยัง",
+    hint: "ทานยาความดันแล้วหรือยังคะ",
   });
   expect(coverTopic(started, "invented")).toBe(started);
   expect(coverTopic(started, "feeling")).toBe(started);

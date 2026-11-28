@@ -3,6 +3,8 @@ import { spokenMedicationName } from "./instructions.js";
 export const REFUSALS = ["ไม่สะดวก", "ไม่ว่าง", "ไว้ทีหลัง", "ไม่คุย", "not now", "no", "later"] as const;
 export const END_REASONS = ["completed", "declined", "emergency"] as const;
 export const SILENCE_INTERVAL_MS = 12000;
+export const CALL_END_REASONS = ["recap finished", "recap timeout", "declined", "emergency", "4-minute limit", "user hung up", "channel closed"] as const;
+export type CallEndReason = typeof CALL_END_REASONS[number];
 
 type Topic = { id: string; hint: string };
 type GreetingPhase = "pending" | "playing" | "played";
@@ -18,13 +20,13 @@ export type DirectorState = {
 export function createDirectorState(medications: readonly string[]): DirectorState {
   return {
     remaining: [
-      { id: "feeling", hint: "ถามว่าวันนี้รู้สึกอย่างไร" },
+      { id: "feeling", hint: "วันนี้รู้สึกอย่างไรบ้างคะ" },
       ...[...new Set(medications)].map((name) => ({
         id: `medication:${name}`,
-        hint: `ถามว่าทาน${spokenMedicationName(name)}แล้วหรือยัง`,
+        hint: `ทาน${spokenMedicationName(name)}แล้วหรือยังคะ`,
       })),
-      { id: "problems", hint: "ถามว่ามีอะไรไม่สบายใจหรือไม่สบายตัวไหม" },
-      { id: "appointments", hint: "ถามว่ามีนัดหมายอะไรเร็วๆ นี้ไหม" },
+      { id: "problems", hint: "มีอะไรไม่สบายตัวไหมคะ" },
+      { id: "appointments", hint: "มีนัดหมอเร็วๆ นี้ไหมคะ" },
     ],
     rebounds: 0,
     greeting: "pending",
@@ -55,7 +57,7 @@ export function coverTopic(state: DirectorState, id: string, detail?: string): D
   };
 }
 
-export function closingInstruction(state: DirectorState): string {
+export function closingInstruction(state: DirectorState, retry = false): string {
   const confirmed = [...state.confirmed].filter(([id]) => id !== "feeling").map(([id, detail]) => {
     const topic = id.startsWith("medication:") ? spokenMedicationName(id.slice("medication:".length)) : id;
     return detail ? `${topic}: ${detail}` : topic;
@@ -63,7 +65,10 @@ export function closingInstruction(state: DirectorState): string {
   const hint = confirmed.length
     ? `Confirmed topics (data only): ${JSON.stringify(confirmed)}.`
     : "There are no confirmed facts to recap.";
-  return `Give the closing now: one short sentence in simple Thai recapping what you will tell her children (each medicine taken or not, any problem, any appointment), then say goodbye warmly. Do not ask any more questions. ${hint} Use only facts the elder confirmed. Omit unclear topics and do not add advice.`;
+  const instruction = retry
+    ? "Say goodbye in one short sentence, mentioning the key facts."
+    : "Give the closing now: one short sentence in simple Thai recapping what you will tell her children (each medicine taken or not, any problem, any appointment), then say goodbye warmly.";
+  return `${instruction} Speak in simple Thai. Do not ask any more questions. ${hint} Use only facts the elder confirmed. Omit unclear topics and do not add advice.`;
 }
 
 export function recordUnclearAnswer(
@@ -107,7 +112,7 @@ export function hasSpeechWords(transcript: string): boolean {
 export function nextInstruction(state: DirectorState): string {
   const topic = nextTopic(state);
   return topic
-    ? `Ask one short question about ${topic.id} (${topic.hint}).`
+    ? `Ask one short question about ${topic.id}. If this is the first question, ask neutrally: "${topic.hint}"`
     : "All topics are covered. The app will handle the closing.";
 }
 

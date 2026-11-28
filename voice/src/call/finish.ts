@@ -8,11 +8,13 @@ import { z } from "zod";
 import { repoRoot } from "../env.js";
 import { guardEvidence } from "../evidence.js";
 import { extractCall } from "../extract.js";
+import { CALL_END_REASONS } from "./director.js";
 
 export const FinishCallBodySchema = z.strictObject({
   elderId: CallRecordSchema.shape.elderId,
   startedAt: CallRecordSchema.shape.startedAt,
   transcript: CallRecordSchema.shape.transcript.max(150),
+  endReason: z.enum(CALL_END_REASONS).optional(),
 });
 
 type FinishCallInput = z.infer<typeof FinishCallBodySchema> & { callId: string };
