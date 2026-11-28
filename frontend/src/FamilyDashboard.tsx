@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { request } from "./api";
+import { BrandName } from "./BrandName";
 import { MoodChart } from "./MoodChart";
 import { FamilyMedicationCalendar } from "./FamilyMedicationCalendar";
 import { elderName, localizeContactName, localizeDoseText, localizeWarmDetail, medicationDisplayName, translateSignal, useLanguage, type CopyKey } from "./i18n";
 
 type Permissions = { dashboard_access: boolean; summary_access: boolean; medication_access: boolean; mood_access: boolean; flags_access: boolean; transcript_access: boolean; digest_consent: boolean; daily_digest_consent: boolean };
 type Contact = { id: string; name: string; relation: string } & Permissions;
-type FamilyData = { elder: any; contact: any; permissions: Permissions; status?: any; summary?: any; medications?: any[]; mood_points?: any[]; flags?: any[]; digest?: any; daily_digest?: any; transcript?: string };
+type FamilyData = { elder: any; contact: any; permissions: Permissions; summary?: any; medications?: any[]; mood_points?: any[]; flags?: any[]; digest?: any; daily_digest?: any; transcript?: string };
 const fields: { key: keyof Permissions; label: CopyKey; help: CopyKey }[] = [
   { key: "dashboard_access", label: "openFamily", help: "openFamilyHelp" },
   { key: "summary_access", label: "callSummaries", help: "callSummariesHelp" },
@@ -26,7 +27,6 @@ export function FamilyDashboard({ elderId }: { elderId: string }) {
   const [choices, setChoices] = useState<Permissions | null>(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
-  const [familyTab, setFamilyTab] = useState<"overview" | "medications">("overview");
   const load = async (id: string) => {
     setLoading(true); setMessage(""); setData(null);
     try { setData(await request<FamilyData>(`/family/${elderId}?contact_id=${encodeURIComponent(id)}`)); }
@@ -64,11 +64,6 @@ export function FamilyDashboard({ elderId }: { elderId: string }) {
   const signalText = (value: string) => language === "th"
     ? translateSignal(value, language).replaceAll("คุณแม่", parentPronoun)
     : translateSignal(value, language);
-  const statusKey = data?.status?.state === "needs_attention" ? "urgentAttention" : data?.status?.state === "worth_a_call" ? "worthCall" : "doingWell";
-  const statusLabel = statusKey === "worthCall" && language === "th"
-    ? `วันนี้ควรโทรไปคุยกับ${parentPronoun}นะ`
-    : parentText(statusKey);
-  const statusClass = data?.status?.state === "needs_attention" ? "urgent" : data?.status?.state === "worth_a_call" ? "watch" : "good";
   const relationLabel = (relation: string) => language === "th"
     ? ({ daughter: "ลูกสาว", son: "ลูกชาย", sister: "พี่สาว/น้องสาว", brother: "พี่ชาย/น้องชาย", sibling: "พี่น้อง", relative: "ญาติ", wife: "ภรรยา", husband: "สามี", mother: "มารดา", father: "บิดา", caregiver: "ผู้ดูแล" }[relation] || "สมาชิกครอบครัว")
     : ({ daughter: "Daughter", son: "Son", sister: "Sister", brother: "Brother", sibling: "Sibling", relative: "Relative", wife: "Wife", husband: "Husband", mother: "Mother", father: "Father", caregiver: "Caregiver" }[relation] || "Family member");
@@ -87,29 +82,32 @@ export function FamilyDashboard({ elderId }: { elderId: string }) {
   const digest = data?.daily_digest;
   const digestHasDetails = Boolean(digest && (digest.call_summary_th || digest.call_summary_en || digest.medication?.scheduled || digest.mood || digest.flags?.length));
   return <div className="app-shell family-shell">
-    <header className="topbar"><a className="brand" href="/">DOO <span>{language === "th" ? "ดูแล" : "Care"}</span></a><nav><a href="/care">{t("care")}</a><a className="active" href={`/family/${elderId}`}>{t("family")}</a></nav><button className="outline language-switch" onClick={toggle}>{t("language")}</button><span className="demo-label">{language === "th" ? "ตัวอย่าง · ข้อมูลจำลอง" : "DEMO · synthetic data"}</span></header>
+    <header className="topbar"><a className="brand" href="/"><BrandName /></a><nav><a href="/care">{t("care")}</a><a className="active" href={`/family/${elderId}`}>{t("family")}</a></nav><button className="outline language-switch" onClick={toggle}>{t("language")}</button><span className="demo-label">{language === "th" ? "ตัวอย่าง · ข้อมูลจำลอง" : "DEMO · synthetic data"}</span></header>
     <main className="family-layout">
       <section className="family-main">
         <div className="family-title"><div className="avatar large">{data?.elder?.name_th ? elderName(elderId,data.elder.name_th,language).slice(0, 1) : "♡"}</div><div><p className="eyebrow">{t("familyIntro")}</p><h1>{data?.elder?.name_th ? elderName(elderId,data.elder.name_th,language) : (language === "th" ? "หน้าครอบครัว" : "Family dashboard")}</h1></div></div>
-        {data?.status && <div className={`status-card ${statusClass}`}><span className="status-dot"/><div><strong>{statusLabel}</strong><p>{data.status.reasons?.slice(0,2).map(signalText).join(" · ") || (language === "th" ? "ไม่มีเรื่องใหม่ที่ต้องติดตาม" : "No new concerns in the latest shared updates.")}</p></div><button className="outline" onClick={() => setMessage(language === "th" ? `โทรหา${parentPronoun}ด้วยโทรศัพท์ตามปกติ` : `Call ${parentPronoun} using your usual phone.`)}>{parentText("callMum")}</button></div>}
         {loading && <p className="muted">{language === "th" ? "กำลังโหลดข้อมูลที่แชร์…" : "Loading shared updates…"}</p>}
         {message && <p className="toast">{message}</p>}
         {!loading && !data && <section className="card locked-card"><div className="lock-icon">⌑</div><h2>{t("lockedTitle")}</h2><p className="muted">{t("lockedHelp")}</p></section>}
-        {data && <div className="family-tabs" role="tablist" aria-label={language === "th" ? "หน้าครอบครัว" : "Family views"}>
-          <button role="tab" aria-selected={familyTab === "overview"} className={familyTab === "overview" ? "active" : ""} onClick={() => setFamilyTab("overview")}>{t("familyOverviewTab")}</button>
-          <button role="tab" aria-selected={familyTab === "medications"} className={familyTab === "medications" ? "active" : ""} onClick={() => setFamilyTab("medications")}>{t("familyMedicationTab")}</button>
-        </div>}
-        {data && familyTab === "medications" && (data.medications?.length
-          ? <FamilyMedicationCalendar medications={data.medications} />
-          : <section className="card locked-card"><h2>{data.medications ? t("calendarEmptyMedication") : t("calendarNoMedicationAccess")}</h2></section>)}
-        {data && familyTab === "overview" && <div className="content-grid family-grid">
-          {data.summary && <section className="card family-summary"><div className="section-head"><div><p className="eyebrow">{t("latestCallSection")}</p><h2>{parentText("howToday")}</h2></div><span className="soft-tag">{data.summary.started_at?.slice(0,10)}</span></div><p className="summary-text">{language === "th" ? data.summary.summary_th : data.summary.summary_en}</p><p className="warm-detail">“{language === "th" ? data.summary.warm_detail : localizeWarmDetail(data.summary.warm_detail,language)}”</p>{data.transcript && <details><summary>{language === "th" ? "ดูบทถอดเสียง (ได้รับอนุญาต)" : "View transcript (consented)"}</summary><pre>{language === "th" ? data.transcript : "A translated transcript is not available for this call."}</pre></details>}</section>}
+        {data && <div className="content-grid family-grid">
+          {data.summary && <section className="card family-summary">
+            <div className="section-head">
+              <div><p className="eyebrow">{t("latestCallSection")}</p><h2>{parentText("howOnCall")}</h2></div>
+              <span className="soft-tag">{data.summary.started_at?.slice(0,10)}</span>
+            </div>
+            <p className="summary-text">{language === "th" ? data.summary.summary_th : data.summary.summary_en}</p>
+            {data.summary.warm_detail && <p className="warm-detail">“{language === "th" ? data.summary.warm_detail : localizeWarmDetail(data.summary.warm_detail, language)}”</p>}
+            {data.transcript && <details><summary>{language === "th" ? "ดูบทถอดเสียง (ได้รับอนุญาต)" : "View transcript (consented)"}</summary><pre>{language === "th" ? data.transcript : "A translated transcript is not available for this call."}</pre></details>}
+          </section>}
+          {data.medications && (data.medications.length > 0
+            ? <FamilyMedicationCalendar medications={data.medications} />
+            : <section className="card medication-calendar"><h2>{t("calendarTitle")}</h2><p className="muted">{t("calendarEmptyMedication")}</p></section>)}
           {data.daily_digest && <section className="card daily-digest"><div className="section-head"><div><p className="eyebrow">{t("digestTitle")}</p><h3>{parentText("dailyDigestTitle")}</h3></div><span className="soft-tag">{t("digestDate")} · {data.daily_digest.day}</span></div>
             {!digestHasDetails && <p className="muted">{t("digestNoSections")}</p>}
             {digestHasDetails && <div className="digest-sections">
               {(digest.call_summary_th || digest.call_summary_en) && <article><strong>{parentText("digestCall")}</strong><p>{language === "th" ? digest.call_summary_th : digest.call_summary_en}</p></article>}
               {digest.medication && <article><strong>{t("digestMeds")}</strong><p>{language === "th" ? `รับประทานแล้ว ${digest.medication.taken}/${digest.medication.scheduled} ครั้ง · พลาด ${digest.medication.missed} ครั้ง` : `${digest.medication.taken} of ${digest.medication.scheduled} doses taken · ${digest.medication.missed} missed`}</p></article>}
-              {digest.mood && <article><strong>{t("digestMood")}</strong><p>{language === "th" ? (digest.mood.status === "stable" ? `แนวโน้มอารมณ์ของ${parentPronoun}วันนี้ใกล้เคียงปกติ` : `วันนี้ลองโทรถามไถ่${parentPronoun}ด้วยความห่วงใย`) : (digest.mood.status === "stable" ? "Today’s trend is close to usual." : "A kind check-in may be helpful today.")}</p></article>}
+              {digest.mood && <article><strong>{t("digestMood")}</strong><p>{language === "th" ? (digest.mood.status === "stable" ? `แนวโน้มอารมณ์ของ${parentPronoun}ใกล้เคียงปกติ` : `ลองโทรถามไถ่${parentPronoun}ด้วยความห่วงใย`) : (digest.mood.status === "stable" ? "The mood trend was close to usual." : "A kind check-in may help.")}</p></article>}
               {digest.flags?.length > 0 && <article><strong>{t("digestFlags")}</strong>{digest.flags.map((flag: any, i: number) => <p key={`${flag.kind}-${i}`}>{signalText(flag.reason)}</p>)}</article>}
             </div>}
           </section>}

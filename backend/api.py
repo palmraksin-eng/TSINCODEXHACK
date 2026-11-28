@@ -168,7 +168,7 @@ def family_dashboard(elder_id: str, contact_id: str = Query(...)) -> dict[str, A
             for row in db.execute("SELECT * FROM medications WHERE elder_id=? AND active=1", (elder_id,)):
                 meds.append({**_medication_summary(db, row),
                              "events": [dict(event) for event in db.execute(
-                                 "SELECT scheduled_at,status FROM dose_events WHERE medication_id=? ORDER BY scheduled_at DESC LIMIT 120",
+                                 "SELECT scheduled_at,status,source FROM dose_events WHERE medication_id=? ORDER BY scheduled_at DESC LIMIT 120",
                                  (row["id"],))]})
             result["medications"] = meds
         if contact["mood_access"]:

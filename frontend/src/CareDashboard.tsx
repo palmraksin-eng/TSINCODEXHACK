@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { post, request } from "./api";
+import { BrandName } from "./BrandName";
 import { MoodChart } from "./MoodChart";
 import { elderDisplayName, elderName, localizeDoseText, localizeProvince, localizeWarmDetail, medicationDisplayName, translateSignal, useLanguage } from "./i18n";
 
 type QueueItem = { elder: { id: string; name_th: string; nickname_th: string; province: string; mode: string }; score: number; tier: "contact_today" | "keep_an_eye" | "doing_fine"; reasons: string[]; state: string; contacted_today: boolean };
 type PlanItem = {
-  elder: { id: string; name_th: string; nickname_th: string; province: string };
+  elder: { id: string; name_th: string; nickname_th: string };
   action_th: string; explanation_th: string; action_en: string; explanation_en: string;
   suggested_topics_th: string[]; suggested_topics_en: string[]; line_message_th: string; line_message_en: string;
 };
@@ -61,15 +62,6 @@ export function CareDashboard() {
       setMessage(t("updatedDose"));
     } catch (e) { setMessage(e instanceof Error ? e.message : "Could not update the medication journal."); }
   };
-  const openCall = (item: PlanItem) => {
-    const topics = language === "th" ? item.suggested_topics_th : item.suggested_topics_en;
-    const base = (import.meta as any).env?.VITE_VOICE_URL || `${window.location.protocol}//${window.location.hostname}:8081`;
-    const call = new URL("/call", base);
-    call.searchParams.set("elderId", item.elder.id);
-    call.searchParams.set("suggestedTopics", topics.join("|"));
-    setSelected(item.elder.id);
-    window.open(call.toString(), "_blank", "noopener,noreferrer");
-  };
   const openFamilyMessage = (item: PlanItem) => {
     setMessageFor(item);
     setMessageDraft(language === "th" ? item.line_message_th : item.line_message_en);
@@ -93,7 +85,7 @@ export function CareDashboard() {
     <label className="queue-contact"><input type="checkbox" checked={item.contacted_today} aria-label={`${elderName(item.elder.id,item.elder.name_th,language)}: ${item.contacted_today ? t("contactedToday") : t("contacted")}`} onChange={(event) => void setContacted(item.elder.id, event.target.checked)} /><span>{item.contacted_today ? t("contactedToday") : t("contacted")}</span></label>
   </div>)}</div>;
   return <div className="app-shell">
-    <header className="topbar"><a className="brand" href="/">DOO <span>{language === "th" ? "ดูแล" : "Care"}</span></a><nav><a className="active" href="/care">{t("care")}</a><a href="/family/somsri">{t("family")}</a></nav><button className="outline language-switch" onClick={toggle}>{t("language")}</button><button className="outline" onClick={simulate}>{t("simulate")}</button></header>
+    <header className="topbar"><a className="brand" href="/"><BrandName /></a><nav><a className="active" href="/care">{t("care")}</a><a href="/family/somsri">{t("family")}</a></nav><button className="outline language-switch" onClick={toggle}>{t("language")}</button><button className="outline" onClick={simulate}>{t("simulate")}</button></header>
     <main className="dashboard-layout">
       <section className="today-plan">
         <div className="section-head"><div><p className="eyebrow">{t("coordination")}</p><h1>{t("todayPlan")}</h1><p className="muted">{t("todayPlanIntro")}</p></div><span className="count-pill">{todayPlan.length} {t("elders")}</span></div>
@@ -105,13 +97,11 @@ export function CareDashboard() {
             const explanation = language === "th" ? item.explanation_th : item.explanation_en;
             const taskExists = mockTasks.some((task) => task.elderId === item.elder.id);
             return <article className="plan-card" key={item.elder.id}>
-              <p className="eyebrow">{localizeProvince(item.elder.province, language)}</p>
               <h2>{name}</h2>
               <p className="plan-action">{action}</p>
               <p className="plan-explanation">{explanation}</p>
               <div className="plan-topics"><strong>{t("suggestedTopics")}:</strong> {topics.join(" · ")}</div>
               <div className="plan-actions">
-                <button className="solid" onClick={() => openCall(item)}>{t("callNow")}</button>
                 <button className="outline" onClick={() => openFamilyMessage(item)}>{t("messageFamily")}</button>
                 <button className="outline" onClick={() => askVolunteer(item)}>{t("askVolunteer")}</button>
               </div>

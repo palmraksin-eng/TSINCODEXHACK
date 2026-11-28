@@ -1,23 +1,48 @@
 import { useMemo, useState } from "react";
 import { localizeDoseText, medicationDisplayName, useLanguage } from "./i18n";
 
-type DoseEvent = { scheduled_at: string; status: string };
+type DoseEvent = { scheduled_at: string; status: string; source: string };
 type Medication = { name: string; dose_text: string; times?: string[]; events?: DoseEvent[] };
 type DayStatus = "taken" | "missed" | "partial" | "unlogged";
+type DoseStatus = Exclude<DayStatus, "partial">;
 
 function dateKey(year: number, month: number, day: number) {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function statusForDay(medications: Medication[], key: string): DayStatus {
-  const events = medications.flatMap((medication) => (medication.events || [])
-    .filter((event) => event.scheduled_at.slice(0, 10) === key));
-  if (!events.length) return "unlogged";
+function doseStatus(status?: string): DoseStatus {
+  return status === "taken" || status === "missed" ? status : "unlogged";
+}
 
-  const expected = medications.reduce((sum, medication) => sum + Math.max(1, medication.times?.length || 0), 0);
-  const taken = events.filter((event) => event.status === "taken").length;
-  const missed = events.filter((event) => event.status === "missed").length;
-  if (taken >= expected) return "taken";
+function dosesForDay(medication: Medication, day: string) {
+  const events = (medication.events || []).filter((event) => event.scheduled_at.slice(0, 10) === day);
+  const scheduled = events.filter((event) => event.source !== "call");
+  const report = events.find((event) => event.source === "call" && doseStatus(event.status) !== "unlogged");
+  const times = medication.times?.length ? medication.times : [...new Set(scheduled.map((event) => event.scheduled_at.slice(11, 16)))];
+  const doses = times.map((time) => {
+    const event = scheduled.find((entry) => entry.scheduled_at.slice(11, 16) === time);
+    return { time, status: doseStatus(event?.status), source: event?.source };
+  });
+  // A call report gives a status for the day without establishing a dose time.
+  const replacesEmptyDose = report && doses.length === 1 && doses[0].source === undefined;
+  const reportedDose = { time: "", status: doseStatus(report?.status), source: "call" };
+  const countedStatuses = replacesEmptyDose || (report && !doses.length)
+    ? [reportedDose.status]
+    : doses.map(({ status }) => status);
+  return {
+    doses: report ? [...(replacesEmptyDose ? [] : doses), reportedDose] : doses,
+    countedStatuses: countedStatuses.length ? countedStatuses : ["unlogged"],
+    hasReport: Boolean(report),
+  };
+}
+
+function statusForDay(medications: Medication[], key: string): DayStatus {
+  const logs = medications.map((medication) => dosesForDay(medication, key));
+  const statuses = logs.flatMap(({ countedStatuses }) => countedStatuses);
+  const taken = statuses.filter((status) => status === "taken").length;
+  const missed = statuses.filter((status) => status === "missed").length;
+  if (!taken && !missed) return logs.some(({ hasReport }) => hasReport) ? "partial" : "unlogged";
+  if (taken === statuses.length) return "taken";
   if (missed > 0 && taken === 0) return "missed";
   return "partial";
 }
@@ -50,14 +75,7 @@ export function FamilyMedicationCalendar({ medications }: { medications: Medicat
   const monthLabel = month.toLocaleDateString(language === "th" ? "th-TH" : "en-GB", { month: "long", year: "numeric" });
   const selected = new Date(`${selectedDay}T12:00:00`);
   const selectedLabel = selected.toLocaleDateString(language === "th" ? "th-TH" : "en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const selectedEvents = medications.flatMap((medication) => {
-    const events = (medication.events || []).filter((event) => event.scheduled_at.slice(0, 10) === selectedDay);
-    const times = medication.times?.length ? medication.times : [...new Set(events.map((event) => event.scheduled_at.slice(11, 16)))];
-    return [{ medication, doses: times.map((time) => ({
-      time,
-      status: events.find((event) => event.scheduled_at.slice(11, 16) === time)?.status || "unlogged",
-    })) }];
-  });
+  const selectedEvents = medications.map((medication) => ({ medication, doses: dosesForDay(medication, selectedDay).doses }));
   const goMonth = (delta: number) => {
     const next = new Date(month.getFullYear(), month.getMonth() + delta, 1);
     setMonth(next);
@@ -90,11 +108,14 @@ export function FamilyMedicationCalendar({ medications }: { medications: Medicat
       </div>
       <div className="calendar-day-details">
         <p className="eyebrow">{t("calendarDoses")}</p><h3>{selectedLabel}</h3>
-        {selectedEvents.length === 0 && <p className="muted">{t("calendarNoEvents")}</p>}
+        {selectedEvents.every(({ doses }) => doses.length === 0) && <p className="muted">{t("calendarNoEvents")}</p>}
         {selectedEvents.map(({ medication, doses }) => <article className="calendar-medication" key={medication.name}>
           <strong>{medicationDisplayName(medication.name, language)}</strong>
           <small>{localizeDoseText(medication.dose_text,language)}</small>
-          {doses.map((dose, index) => <span className="calendar-dose" key={`${dose.time}-${index}`}><time>{dose.time || "—"}</time><b className={`dose-status status-${dose.status === "taken" ? "taken" : dose.status === "missed" ? "missed" : "unlogged"}`}>{t(statusCopy[dose.status === "taken" ? "taken" : dose.status === "missed" ? "missed" : "unlogged"])}</b></span>)}
+          {doses.map((dose) => <span className="calendar-dose" key={dose.time || "call"}>
+            {dose.source === "call" ? <span>{t("reportedInCall")}</span> : <time>{dose.time}</time>}
+            <b className={`dose-status status-${dose.status}`}>{t(dose.status === "taken" ? "taken" : statusCopy[dose.status])}</b>
+          </span>)}
         </article>)}
       </div>
     </div>

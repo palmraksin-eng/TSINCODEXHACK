@@ -74,6 +74,15 @@ def test_answered_ingest_and_consent(client, answered, caplog):
         assert (mood["concern_score"], mood["status"], mood["top_emotion"]) == (0.75, "watch", "self-reported")
 
     assert "Unseeded medicine" in caplog.text
+    shared = client.get("/api/family/somsri?contact_id=daughter_somsri").json()
+    reports = {
+        med["name"]: [(event["scheduled_at"], event["status"]) for event in med["events"] if event["source"] == "call"]
+        for med in shared["medications"]
+    }
+    assert reports == {
+        "Amlodipine": [(answered["startedAt"], "missed")],
+        "Metformin": [(answered["startedAt"], "taken")],
+    }
     family = client.get("/api/family/somsri?contact_id=son_somsri").json()
     assert family["summary"]["summary_en"] == answered["extraction"]["summary"]
     assert any(flag["kind"] == "low_mood_missed_dose" for flag in family["flags"])
