@@ -22,4 +22,5 @@ __pycache__/
 # Local databases and OS files
 *.db
 *.sqlite
+backend/doo.db-*
 .DS_Store

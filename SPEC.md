@@ -1,4 +1,4 @@
-# Build: Doo (ดู) — AI check-in calls + caregiver copilot for Thai elders
+# Build: Doo (ดู) — one app, two dashboards (caretaker + family), with a built-in Thai call agent for elders
 
 You are building a hackathon prototype in about 5 hours, together with me and my team. Read `AGENTS.md` and `engine/README.md` first. The `engine/` folder (Python package `ser_engine`) already exists and is tested. **Reuse it, don't rewrite it.**
 
@@ -70,19 +70,34 @@ If I say a phase runs in parallel (Phase 2 and Phase 3 can), keep each on its ow
 
 ---
 
-## 1. The product in one paragraph
+## 1. The product
 
-Thailand has about 14 million people aged 60+, more and more of them living alone, and nowhere near enough care managers. **Doo (ดู)** has two parts that share one database:
+Thailand has about 14 million people aged 60+, more and more of them living alone, and nowhere near enough care managers. **Doo (ดู)** is **one web app with two dashboards**, sharing one database and one signals engine:
 
-- **Outbound call agent.** A warm Thai voice assistant phones elders every day. It chats with them as a companion against loneliness, checks they took their medicine, runs short screening questions, and records the elder's voice so `ser_engine` can track changes in mood over time.
-- **Caregiver copilot.** A web dashboard where one caregiver or care manager supervises many elders. Its core is a **triage queue** that says who needs a human first today, and why.
+- **Caretaker dashboard (`/care`).** For a family caretaker, village health volunteer or care manager supervising many elders. Its core is a **triage queue** that says who needs a human first today, and why.
+- **Family dashboard (`/family/:elderId`).** For an elder's adult children, often working in Bangkok or abroad while their parent lives alone in the provinces. It answers "how is Mum today, and do I need to call her?", and lets them ask Doo to call her now.
 
-The call agent produces the data, and the copilot acts on it. When someone needs more help than the system can give, the copilot drafts a **referral to the local council / care manager** for a human to approve.
+The **call agent is built into both dashboards**, not a separate app. Doo phones the elder on a daily schedule, and a caretaker or family member can start a check-in call from the dashboard at any time, then follow it live. **The elder never needs a screen or an app: Doo just calls their phone.** The agent is a warm Thai voice companion against loneliness that also checks medicines, runs short screening questions, and records the elder's voice so `ser_engine` can track mood over time.
+
+Elders whose family monitors them remotely still appear in the caretaker queue for their area's volunteer or care manager, so nobody falls outside the safety net. When someone needs more help than the system can give, Doo drafts a **referral to the local council / care manager**, and a human approves it before anything is sent.
+
+### One signals engine for everything
+
+Everything that judges risk lives in **one module, `backend/signals.py`**. The caretaker queue, the family dashboard, the live call agent and the escalation logic all call it; **nothing else re-implements a signal.**
+
+- `red_flags(text) -> [RedFlag]`: deterministic keyword matching (section 5.2).
+- `elder_signals(elder_id) -> Signals`: every triage input for one elder (ser_engine verdict, missed doses, missed-call streak, screening results, open alerts, pending referral, days since human contact).
+- `priority(signals) -> (score, reasons[])`: the weighted sum in section 4A.1, with plain-language reasons.
+- `apply_call_turn(call_id, text)`: runs during a call on every transcript turn (red flags, live signal update).
+- `apply_call_outcome(call_id, extraction, ser_verdict)`: runs after a call and writes DoseEvents, Screening, Alerts and Referral drafts.
+
+Each reason has two wordings from the same signal: **caretaker wording** ("Sadness trend up 3 calls in a row") and **family wording**, plain and warm, about their parent ("Mum has sounded more tired than usual this week", "แม่ฟังดูเหนื่อยกว่าปกติในสัปดาห์นี้"). Unit tests must show one input producing the same signals and reasons for both views. The family dashboard shows **three plain states** instead of scores: "Doing well", "Worth a call today", "Needs attention now".
 
 ## 2. Stack (keep it boring and fast)
 
-- **Backend:** Python 3.11+, FastAPI, SQLite via SQLModel (or SQLAlchemy). Imports `ser_engine` directly.
-- **Frontend:** Vite + React + TypeScript + Tailwind. Recharts for charts.
+- **Backend:** Python 3.11+, FastAPI, SQLite (stdlib `sqlite3` for the prototype; add an ORM only if the data layer outgrows the small schema). Imports `ser_engine` directly.
+- **Frontend:** Vite + React + TypeScript + Tailwind. Use a small native SVG chart for the demo trends; avoid adding a chart dependency until the UI needs more than a simple line and baseline band.
+- **Visual direction:** dark, high-contrast, metric-led cards and clear trend navigation, inspired by the WHOOP app's at-a-glance dashboard structure. Use Doo's own care-circle language, colors, and interaction flow; do not reproduce another product's screens or branding.
 - **Voice:** the OpenAI Realtime API, speech-to-speech, in the browser over WebRTC. **Check the current OpenAI docs** for the model name and connection flow. The backend mints an ephemeral client key; never send `OPENAI_API_KEY` to the browser.
 - **Post-call extraction:** an OpenAI text model with **Structured Outputs** (strict JSON schema).
 - **Audio conversion:** `ffmpeg` to turn browser recordings into 16 kHz mono WAV for `ser_engine`.
@@ -91,25 +106,30 @@ The call agent produces the data, and the copilot acts on it. When someone needs
 ```
 /engine        existing ser_engine package (do not modify scoring without running its tests)
 /backend       FastAPI app: models, API, call pipeline, triage, digest, referral
-/frontend      React dashboard + in-browser "call" page
+/frontend      React app: caretaker dashboard, family dashboard, shared <CallPanel>, demo phone page
 /scripts       seed data, demo helpers
 CODEX_LOG.md   running log of what you built each phase
 ```
 
 ### Mock mode is mandatory
 
-If `OPENAI_API_KEY` is missing, or `MOCK_MODE=1`, everything must still work end to end. The call page plays a **scripted Thai conversation** using the WAV clips in `engine/samples/` plus a canned transcript. The rest of the pipeline (extraction stub, `ser_engine`, triage update) runs for real. The live demo must never depend on the venue wifi.
+If `OPENAI_API_KEY` is missing, or `MOCK_MODE=1`, everything must still work end to end. The call panel plays a **scripted Thai conversation** using the WAV clips in `engine/samples/` plus a canned transcript. The rest of the pipeline (extraction stub, `ser_engine`, triage update) runs for real. The live demo must never depend on the venue wifi.
 
 ## 3. Data model
 
 ```
 Elder         id, name_th, nickname_th, age, sex, province, district, subdistrict,
-              phone, lives_alone (bool), language_notes, interests[] (e.g. "grandchildren",
+              phone, lives_alone (bool), mode (caretaker | family_remote), checkin_time (HH:MM),
+              language_notes, interests[] (e.g. "grandchildren",
               "temple", "Thai dramas"), consent_recorded_at, opted_out (bool), created_at
 Caregiver     id, name, role (family | volunteer | care_manager), phone, area
+              (family_remote elders are also assigned to their area's volunteer or care manager)
 Assignment    caregiver_id, elder_id
 FamilyContact id, elder_id, name, relation, channel (line | email | sms), handle,
-              digest_consent (bool)
+              digest_consent (bool), dashboard_access (bool),
+              summary_access (bool), medication_access (bool), mood_access (bool),
+              flags_access (bool), transcript_access (bool; only if the elder agreed),
+              consent_updated_at
 Medication    id, elder_id, name, dose_text (exactly as prescribed, free text), times[] (HH:MM),
               with_food (bool), pill_description_th (colour/shape, for confirmation),
               pills_remaining, prescribed_by, active
@@ -130,17 +150,18 @@ Referral      id, elder_id, created_at, reason, needs[], urgency, draft_th, draf
 Digest        id, elder_id, week_start, body_th, body_en, status (draft | sent_mock)
 ```
 
-## 4. Copilot features
+## 4A. Caretaker dashboard (`/care`)
 
-### 4.1 Triage queue (home page, the most important screen)
+### 4A.1 Triage queue (home page, the most important screen)
 
 A ranked list of elders: "who needs a human first today". Each row shows the elder's name, a **priority score**, and **2–3 plain-language reasons**, for example "Sadness trend up 3 calls in a row", "Missed evening Amlodipine twice", "Fall reported Tuesday".
 
-Rank with an explainable weighted sum (keep the weights in one config file):
+Ranked by `signals.priority()` (section 1). Keep the weights in one config file:
 
 | Signal | Weight |
 |---|---|
 | Open urgent alert or red flag | +100 |
+| Open watch alert (for example, a reported fall or refill due) | +20 |
 | `ser_engine` status `alert` / `watch` | +40 / +15 |
 | Missed-call streak (3 or more) | +30 |
 | Missed doses, last 3 days | +8 each, capped at 32 |
@@ -148,22 +169,22 @@ Rank with an explainable weighted sum (keep the weights in one config file):
 | Pending referral draft | +15 |
 | Days since a human contact | +2 per day, capped at 20 |
 
-Clicking a row opens the elder page. Buttons: "Mark contacted", "Resolve alert", and "Call now" (which opens the call page for that elder).
+Clicking a row opens the elder page. Buttons: "Mark contacted", "Resolve alert", and "Call now", which opens the **call panel inside the elder page** (section 5). While a call is live, that elder's row shows a "On a call" badge and its reasons update as signals change.
 
-### 4.2 Medication tracker (elder page)
+### 4A.2 Medication tracker (elder page)
 
 - The schedule is entered by the caregiver. **The app never suggests, calculates or changes doses**; it only tracks adherence against `dose_text` as prescribed.
 - A 7-day grid of dose events with source icons (self-reported vs confirmed vs witnessed).
 - Adherence % over 7 and 30 days, a **refill countdown** (`pills_remaining` / doses per day), and an alert when it's 5 days or fewer.
 
-### 4.3 Happiness tracker (elder page)
+### 4A.3 Happiness tracker (elder page)
 
 - A line chart of `concern_score` per call, with a shaded band for that elder's normal range, and points coloured by status.
 - Clicking a point shows that call's summary, the top flags in plain language, and the transcript.
 - A fixed caption: "Trend, not diagnosis. Changes compared with this person's own usual calls."
 - Show "Building baseline (n/3)" until 3 calls exist.
 
-### 4.4 Falls and dementia screening (elder page + call agent)
+### 4A.4 Falls and dementia screening (elder page + call agent)
 
 Short **screening prompts, not diagnosis**. Results are `clear` or `follow_up`, and `follow_up` creates a `watch` alert recommending a clinician visit.
 
@@ -171,17 +192,46 @@ Short **screening prompts, not diagnosis**. Results are `clear` or `follow_up`, 
 - **Cognition**, monthly: orientation (day of week, month), 3-word delayed recall (say 3 words early in the call, ask for them near the end), and one short story-recall question. Track the score as a trend; a drop of 2 or more against that elder's previous result means `follow_up`.
 - Don't use copyrighted instruments (e.g. MMSE). Keep the question text in a config file so our Thai teammate can edit the wording.
 
-### 4.5 Family digest
+### 4A.5 Family digest
 
 - Weekly, per elder, Thai first with English below: calls answered, mood trend in one sentence, medication adherence, anything that needs attention, and one warm human detail from the calls (e.g. "She talked about her granddaughter's graduation").
 - Only for family contacts with `digest_consent = true`, and only if the elder consented to sharing.
 - Preview in the UI with Edit and "Send" buttons. Send is **mocked** (logged, status `sent_mock`).
 
-### 4.6 Notes (elder page)
+### 4A.6 Notes (elder page)
 
 Free-text notes per elder, plus an **AI handover brief** button: "what changed since the last human contact", in 5 bullets, generated from records.
 
-## 5. Outbound call agent
+## 4B. Family dashboard (`/family/:elderId`)
+
+For an elder's adult children, checking on a parent who lives alone, usually from their phone in a spare minute. **Thai first** with an English toggle for the judges. Mobile-friendly, calm, no jargon. If a family member has more than one parent on Doo, show a small switcher at the top.
+
+- **Today, at a glance.** The parent's photo or initial, one of the three plain states from section 1 ("Doing well" / "Worth a call today" / "Needs attention now"), and up to 3 reasons in family wording. E.g. "Mum missed her evening blood-pressure pill twice this week."
+- **Ask Doo to call Mum now.** Starts a check-in call to the parent (the call panel, section 5, in `family` mode). While it runs, show its status ("Calling…", "Talking", "Ended") and live reason updates. After the call, show the summary and the warm detail. **Family members do not see live captions or transcripts** unless `transcript_access` is true, meaning the parent agreed.
+- **Medicines.** This week's adherence per medicine as simple ticks and crosses, plus a refill reminder ("Amlodipine runs out in 4 days") with a "I'll sort it" button that marks it handled.
+- **How Mum has been.** A gentle 2-week mood line with a shaded "usual" band and the caption "Trend, not diagnosis". Under it, conversation highlights: the warm details from recent calls ("She told Doo about the temple fair on Sunday").
+- **Help Doo be a better companion.** Family can set the daily check-in time and add things their parent loves talking about ("loves luk thung music", "proud of her grandson's football"). These feed `Elder.interests` and the agent's brief.
+- **Red-flag banner.** If a red flag fires (section 5.2), a red banner appears at the top: what happened in one line, "Call Mum now" (a normal phone call from the family member), call **1669**, and call the local health volunteer. Also send a mocked LINE notification.
+- **Weekly digest.** The family digest (4A.5) appears here as a card, with past weeks below it.
+- **Ask for extra help.** A button to request a referral to the local council (5.4). Doo then asks the parent for consent on the next call; nothing is drafted without the parent's yes.
+
+### Consent and server-side visibility
+
+The elder chooses permissions separately for each family contact. The server applies those permissions on every family API response; hiding a card in React is not access control. A contact without `dashboard_access` cannot load the family dashboard. For an allowed contact, the server returns only the sections enabled by `summary_access`, `medication_access`, `mood_access`, and `flags_access`. Transcript and live-caption access additionally requires `transcript_access`. `digest_consent` and the elder's sharing consent are both required before a digest is returned or sent. Missing or revoked permissions fail closed (403) and take effect on the next request. Caretaker access is governed by caregiver assignments, not family permissions.
+
+The local demo has no real login. Its demo contact selector supplies a family-contact identity to the API so the same server checks can be demonstrated; this is a demo identity, not production authentication. A deployed version must map the authenticated sibling to their `FamilyContact` record before applying these checks.
+
+### Demo phone page (`/phone/:elderId`)
+
+There is no real phone line in the prototype, so this page stands in for the parent's phone. It shows an incoming-call screen ("ดู โทรมาค่ะ", "Doo is calling") with Answer and Decline, then a simple in-call screen. **The mic and audio for the elder run here.** Whoever speaks into this window plays the elder. The dashboards only start and follow the call. In production, this page is replaced by a real phone call over telephony, and the dashboards don't change. Declining or not answering counts as a missed call, using the same missed-call signal as both dashboards.
+
+## 5. Call agent (built into both dashboards)
+
+Calls are started from either dashboard by **one React component, `<CallPanel elderId mode="caretaker|family">`**, embedded in the caretaker elder page and in the family dashboard. Starting a call rings the elder's demo phone page (4B). The scheduler also rings it daily at `checkin_time`. The conversation itself (Realtime API session, mic, MediaRecorder) runs on the phone page; the panel shows call status, an end-call button, and live signal updates. In caretaker mode it also shows live captions and the signals as chips. In family mode it shows captions only if `transcript_access` is true.
+
+**The agent works from the same signals the caretaker sees.** At call start, the backend loads `signals.elder_signals(elder_id)` and gives the agent a short brief: open reasons in plain words (e.g. "missed evening Amlodipine twice", "falls screening due", "sounded tired last call"), plus the last call's warm detail. The agent uses it to choose what to gently ask about. It never reads the brief out or mentions scores.
+
+During the call, **every transcript turn goes to `signals.apply_call_turn()`**, so red flags and the caretaker queue update live, mid-call.
 
 ### 5.1 Conversation (Realtime API system prompt)
 
@@ -198,6 +248,8 @@ Write the agent's instructions in a separate file `backend/agent/persona_th.md` 
 
 Watch the live transcript (Realtime input transcription events) for a configurable keyword list. **Our Thai teammate must review this list.** Starter list:
 
+The phrases below are examples for review only. They are not active until the project owner supplies the reviewed Thai wording and it is entered in `backend/red_flag_terms.json`; the checked-in default stays empty until then.
+
 | Meaning | Thai |
 |---|---|
 | chest pain | เจ็บหน้าอก |
@@ -209,7 +261,10 @@ On a match:
 
 - **Medical red flags:** the agent calmly tells the elder help is being arranged and to call **1669** (emergency medical services) if it's severe. The backend creates an **urgent** alert immediately, before the call ends.
 - **Self-harm language:** the agent responds with care, stays with them, and gives the **1323** mental health hotline. Create an **urgent** alert immediately for a human to call back.
-- Everything is logged on the Call.
+- **In the caretaker dashboard,** the urgent alert pins that elder to the top of the queue with the red flag as its first reason.
+- **In the family dashboard,** the red-flag banner appears immediately (section 4B), and a mocked LINE notification goes to every family contact with `dashboard_access`.
+- **On the call itself,** the agent says the help line out loud (1669 or 1323) and stays with the elder, as above.
+- Everything is logged on the Call. Red-flag matching lives only in `signals.red_flags()`.
 
 ### 5.3 Post-call pipeline
 
@@ -217,7 +272,7 @@ On a match:
 2. Build the verdict with `ser_engine.baseline.flatten(...)` + `score(history, current, prior_statuses)`, loading that elder's history **from SQLite**. Exclude prior `alert` calls from history, as the engine does. Store a `MoodPoint`.
 3. **Delete the raw audio file** once features are extracted. Keep features, transcript and verdict only.
 4. Run structured extraction on the transcript (strict JSON schema): `meds[] {medication_id, status, evidence_quote}`, `self_reported_mood`, `loneliness_signals[]`, `screening_answers {...}`, `needs[]` (e.g. "help with shopping", "no one to take me to hospital"), `medical_questions[]`, `summary_th`, `summary_en`, `warm_detail`.
-5. Write DoseEvents, Screening, Alerts, and recompute the triage queue. The dashboard updates **live** (polling every 3 s is fine).
+5. Call `signals.apply_call_outcome(...)` to write DoseEvents, Screening, Alerts and any Referral draft, then recompute the triage queue. Both dashboards update **live** (polling every 3 s is fine).
 6. **Missed calls:** `answered=false` is logged; 3 in a row creates a `watch` alert for the family contact or volunteer to check in person.
 
 ### 5.4 Referral to the local council / care manager (human approval required)
@@ -226,7 +281,8 @@ When extraction or alerts show the elder needs more care than the service gives 
 
 - Addressed to the local administrative organisation (อบต. / เทศบาล) and the area's care manager, using the elder's subdistrict.
 - Contains **only the minimum necessary data**: name, location, the specific need, urgency, and the caregiver to contact. No transcripts, no emotion scores.
-- Thai draft plus English translation, shown in the copilot with Approve / Edit / Decline.
+- Thai draft plus English translation.
+- **Who approves:** the referral needs **the elder's own consent first**. Doo asks on the next call ("Would you like us to ask the local council to arrange extra help at home?"), or the caretaker asks in person and records it. Then the caretaker, or for a `family_remote` elder their area's volunteer or care manager, approves it in the caretaker dashboard (Approve / Edit / Decline). Family members can **request** a referral from the family dashboard, but can't approve one.
 - **Nothing is sent without a human clicking Approve.** Sending is mocked (`sent_mock`, logged). This is deliberate: the emotion model has a known false-alert rate, so a person always decides before anyone outside the care team is contacted.
 
 ## 6. Seed data (`make seed`)
@@ -235,25 +291,38 @@ When extraction or alerts show the elder needs more care than the service gives 
 
 Generate **realistic** mood histories by running `ser_engine` on clips from `engine/samples/` (or `python -m ser_engine demo` output in `engine/results/demo_timeline.json`). Spread the cast so the queue tells a story:
 
-- 1 elder in a clear decline: sadness trend up, missed doses → top of the queue.
+- 1 elder in a clear decline: sadness trend up, missed doses → top of the queue. **Make her `family_remote`** (ยายสมศรี, lives alone in Khon Kaen, daughter in Bangkok with `dashboard_access`, assigned to the area volunteer), so the demo can show the same signals in both dashboards.
 - 1 with a fall reported this week.
 - 1 with 3 missed calls.
 - 1 with a refill due.
-- The rest stable.
+- The rest stable. Make 3 of the 8 `family_remote` in total, each with at least one family contact who has `dashboard_access`.
+
+`make seed` is repeatable and resets only the demo database. Include `make simulate-next-day` (or an equivalent dashboard action) to advance the seeded family by one day deterministically: create the next scheduled call outcome, dose events, mood point and resulting alerts using fixed rules, without contacting a phone service or an external model. Re-running the same simulation must not duplicate that day's records.
+
+## Pand implementation scope
+
+Pand owns these four deliverables; implement them against the existing shared backend and React app:
+
+1. **Rules engine:** one `backend/signals.py` source for fixed priority weights, reason generation, low-mood/missed-dose rules, and deterministic red-flag matching. For the demo, three consecutive low-mood days together with a missed dose raises a watch flag; urgent red-flag matches create an urgent alert immediately. Keep reviewed Thai terms in editable configuration, never model judgement. The reviewed Thai phrase list is pending from the project owner; do not invent or silently activate replacement phrases.
+2. **Dashboard:** caretaker triage and elder details, plus the family view, showing call summaries, medication adherence, mood trends, and flags. Both views consume the same signals and records; family-facing wording is produced from those signals and no score is shown there.
+3. **Consent:** per-sibling section permissions described above, checked by backend dependencies/projections on every family endpoint, including summaries, medication, mood, flags, transcripts, and digests. Add tests proving denied fields are absent from API responses even when a UI could request them.
+4. **Seed data:** the eight-elder story in section 6, with 2–3 weeks of history, per-contact permissions, and a repeatable simulate-next-day action. Keep demo records visibly synthetic.
+
+These are the Pand-owned slice of the broader roadmap; call transport, the live voice agent, and production authentication remain outside this slice. The API/data contracts must allow those components to integrate without implementing risk rules or consent filtering a second time.
 
 ## 7. Phases (stop after each)
 
-**Phase 0 (target 30 min): scaffold.** Monorepo layout, Makefile, `.env.example`, FastAPI `/health`, Vite app shell, `engine/` importable from the backend, `make test` runs the engine tests plus a backend smoke test. *Done when:* `make dev` serves both apps and `make test` is green.
+**Phase 0 (target 30 min): scaffold.** Monorepo layout, Makefile, `.env.example`, FastAPI `/health`, Vite app shell with a landing page at `/` offering three buttons ("I'm a caretaker" → `/care`, "I'm family" → `/family/<demo elder>`, and a small "Open Mum's phone (demo)" → `/phone/<demo elder>`; no login for the demo), `engine/` importable from the backend, `make test` runs the engine tests plus a backend smoke test. *Done when:* `make dev` serves both apps and `make test` is green.
 
-**Phase 1 (45 min): data + API.** Models, migrations-on-start, CRUD and read endpoints the UI needs, triage scoring in `backend/triage.py` with unit tests, and the seed script. *Done when:* `GET /api/triage` returns the seeded elders in the story order above, each with reasons.
+**Phase 1 (45 min): data, API and the signals engine.** Models, migrations-on-start, the endpoints the UI needs, **`backend/signals.py` with unit tests** (red flags, priority and reasons, both wordings agree), and the seed script. *Done when:* `GET /api/triage` returns the seeded elders in the story order from section 6, each with reasons, and the signals tests pass.
 
-**Phase 2 (75 min): copilot UI.** Triage queue, elder page (medication tracker, happiness chart, screening, notes + AI handover brief), family digest preview, referral approval panel. Clean, calm, readable design. English UI with Thai content and names; Thai transcripts shown with the English summary alongside. *Done when:* every feature in section 4 is clickable against the seed data.
+**Phase 2 (60 min): caretaker dashboard.** Everything in section 4A, clickable against seed data. English UI with Thai content and names; Thai transcripts shown with the English summary alongside. Leave a slot on the elder page where the call panel will go. *Done when:* every feature in 4A works on seed data.
 
-**Phase 3 (75 min, can run in parallel): call agent.** `/call/:elderId` page with a big call button, live captions, and an end-call button; persona file; red-flag watcher; MediaRecorder upload; the full post-call pipeline; **mock mode**. *Done when:* a mock call for the declining elder pushes her further up the queue with new reasons, with no API key set.
+**Phase 3 (75 min, can run in parallel with Phase 2): calls.** The demo phone page, `<CallPanel>`, persona file, live transcript turns through `signals.apply_call_turn()`, MediaRecorder upload, the full post-call pipeline, **mock mode**. Embed the panel in the caretaker elder page. *Done when:* starting a mock call for ยายสมศรี from the caretaker dashboard rings her phone page, and answering it pushes her further up the queue with new reasons, mid-call and after, with no API key set.
 
-**Phase 4 (45 min): integration and escalation.** Live dashboard refresh, referral drafts generated from real call outcomes, missed-call ladder, family digest generated from real data. *Done when:* one live call → transcript → verdict → triage change → referral draft → approve, all on screen.
+**Phase 4 (45 min): family dashboard and escalation.** Everything in section 4B, with `<CallPanel mode="family">`, the red-flag banner, transcript privacy, interests and check-in time, and the referral request → elder consent → caretaker approval flow. *Done when:* her daughter taps "Ask Doo to call Mum now", the phone page rings, and after the call both dashboards update; a red-flag phrase spoken on the phone page shows the banner on the family dashboard and pins her to the top of the caretaker queue.
 
-**Phase 5 (30 min): demo hardening.** A `DEMO.md` click-by-click script for the 3-minute pitch, a reset-demo command that restores seed state, README with architecture diagram (Mermaid), and a finished `CODEX_LOG.md`. Fix only demo-breaking bugs.
+**Phase 5 (30 min): integration and demo hardening.** Live refresh across both views, the missed-call ladder, family digest from real data, a `DEMO.md` click-by-click script for the 3-minute pitch (three windows side by side: Mum's phone, her daughter's family dashboard, and the volunteer's caretaker queue), a reset-demo command, README with a Mermaid architecture diagram, and a finished `CODEX_LOG.md`. Fix only demo-breaking bugs.
 
 ## 8. Ground rules
 

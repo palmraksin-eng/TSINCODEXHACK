@@ -2,7 +2,7 @@ PYTHON := $(CURDIR)/.venv/bin/python
 NPM_CACHE := $(CURDIR)/.cache/npm
 PYTHONPATH_VALUE := $(CURDIR)/engine:$(CURDIR)
 
-.PHONY: dev seed test
+.PHONY: dev seed simulate-next-day test
 
 dev:
 	@trap 'kill 0' INT TERM EXIT; \
@@ -11,6 +11,9 @@ dev:
 
 seed:
 	@PYTHONPATH="$(PYTHONPATH_VALUE)" "$(PYTHON)" scripts/seed.py
+
+simulate-next-day:
+	@PYTHONPATH="$(PYTHONPATH_VALUE)" "$(PYTHON)" -c 'from backend.db import init_db; init_db(); from fastapi.testclient import TestClient; from backend.app import app; print(TestClient(app).post("/api/demo/simulate-next-day").json())'
 
 test:
 	@cd engine && "../.venv/bin/python" -m pytest -q
