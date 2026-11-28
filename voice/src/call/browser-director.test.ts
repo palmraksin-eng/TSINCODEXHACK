@@ -1,6 +1,7 @@
 import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
 import { afterEach, expect, test, vi } from "vitest";
 import { attachDirector } from "./browser-director.js";
+import { OPENING_GREETING } from "./instructions.js";
 
 afterEach(() => vi.useRealTimers());
 
@@ -17,10 +18,44 @@ function mockDirector() {
   return {
     receive: (event: { type: string; [key: string]: unknown }) => director.observe(event as unknown as RealtimeServerEvent),
     sent: () => send.mock.calls.map(([event]) => JSON.parse(event)),
+    clearSent: () => send.mockClear(),
+    start: director.start,
     stop: director.stop,
     end,
   };
 }
+
+function playGreeting({ start, receive }: ReturnType<typeof mockDirector>) {
+  start();
+  receive({ type: "response.created", response: { id: "greeting", metadata: { director_greeting: "1" } } });
+  receive({ type: "output_audio_buffer.started", response_id: "greeting" });
+  receive({ type: "response.done", response: { id: "greeting", status: "completed" } });
+}
+
+test("requests the fixed greeting once and allows recovery only after playback and a reply", async () => {
+  const call = mockDirector();
+  const { start, receive, sent, stop } = call;
+  playGreeting(call);
+  start();
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(sent()).toEqual([{ type: "response.create", response: {
+    instructions: expect.stringContaining(`"${OPENING_GREETING}"`),
+    metadata: { director_greeting: "1" },
+    tool_choice: "none",
+  } }]);
+
+  receive({ type: "output_audio_buffer.stopped", response_id: "greeting" });
+  expect(sent()[1]).toMatchObject({ type: "session.update", session: { audio: { input: {
+    turn_detection: { interrupt_response: true, create_response: true },
+  } } } });
+  receive({ type: "input_audio_buffer.speech_stopped", item_id: "elder" });
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(sent()).toHaveLength(2); // VAD alone does not prove the elder replied.
+  receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "elder", transcript: "สะดวกค่ะ" });
+  expect(sent()[2]).toMatchObject({ type: "response.create", response: { metadata: { director_rebound: "1" } } });
+  expect(sent()[2].response.instructions).not.toContain(OPENING_GREETING);
+  stop();
+});
 
 test("rejects a decline after an affirmative reply and requests the next question", () => {
   const { receive, sent, end, stop } = mockDirector();
@@ -71,8 +106,42 @@ test("acknowledges covered topics with the next topic and waits for closing audi
   expect(end).toHaveBeenCalledOnce();
 });
 
-test("does not rebound during speech and stops after three unanswered rebounds", async () => {
+test("the browser leaves a medicine unclear and sends the next topic after two tries", () => {
   const { receive, sent, stop } = mockDirector();
+  const topic = "medication:Amlodipine";
+  const toolTurn = (id: string, action: "ask" | "unclear") => {
+    receive({ type: "response.created", response: { id } });
+    receive({
+      type: "response.done",
+      response: { id, status: "completed", output: [
+        { type: "function_call", call_id: id, name: "topic_turn", arguments: JSON.stringify({ topic, action }) },
+      ] },
+    });
+  };
+
+  toolTurn("first", "ask");
+  expect(sent().at(-1).response).toMatchObject({
+    instructions: expect.stringContaining("ยาความดัน"), tool_choice: "none",
+  });
+  receive({ type: "input_audio_buffer.speech_stopped", item_id: "first-answer" });
+  toolTurn("first-unclear", "unclear");
+  expect(sent().at(-2).item.output).toContain("once more in simpler words");
+  toolTurn("second", "ask");
+  receive({ type: "input_audio_buffer.speech_stopped", item_id: "second-answer" });
+  toolTurn("second-unclear", "unclear");
+  expect(sent().at(-2).item.output).toContain("covered as unclear after two answers");
+  expect(sent().at(-1).response.instructions).toContain("Ask one short question about feeling");
+  stop();
+});
+
+test("does not rebound during speech and stops after three unanswered rebounds", async () => {
+  const call = mockDirector();
+  const { receive, sent, stop, clearSent } = call;
+  playGreeting(call);
+  receive({ type: "output_audio_buffer.stopped", response_id: "greeting" });
+  receive({ type: "input_audio_buffer.speech_stopped", item_id: "opening-reply" });
+  receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "opening-reply", transcript: "สะดวกค่ะ" });
+  clearSent();
 
   receive({ type: "response.created", response: { id: "first" } });
   receive({ type: "input_audio_buffer.speech_started", item_id: "elder" });

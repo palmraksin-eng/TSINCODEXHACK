@@ -1,9 +1,18 @@
+import { spokenMedicationName } from "./instructions.js";
+
 export const REFUSALS = ["ไม่สะดวก", "ไม่ว่าง", "ไว้ทีหลัง", "ไม่คุย", "not now", "no", "later"] as const;
 export const END_REASONS = ["completed", "declined", "emergency"] as const;
 export const MAX_REBOUNDS = 3;
 
 type Topic = { id: string; hint: string };
-export type DirectorState = { remaining: readonly Topic[]; rebounds: number };
+type GreetingPhase = "pending" | "playing" | "waiting-for-reply" | "finished";
+type TopicAttempts = { asked: number; unclear: number; lastAskedAfter?: string; lastUnclearItem?: string };
+export type DirectorState = {
+  remaining: readonly Topic[];
+  rebounds: number;
+  greeting: GreetingPhase;
+  attempts: ReadonlyMap<string, TopicAttempts>;
+};
 
 export function createDirectorState(medications: readonly string[]): DirectorState {
   return {
@@ -11,13 +20,25 @@ export function createDirectorState(medications: readonly string[]): DirectorSta
       { id: "feeling", hint: "ถามว่าวันนี้รู้สึกอย่างไร" },
       ...[...new Set(medications)].map((name) => ({
         id: `medication:${name}`,
-        hint: `ถามว่าทานยา ${name} แล้วหรือยัง`,
+        hint: `ถามว่าทาน${spokenMedicationName(name)}แล้วหรือยัง`,
       })),
       { id: "problems", hint: "ถามว่ามีอะไรไม่สบายใจหรือไม่สบายตัวไหม" },
       { id: "appointments", hint: "ถามว่ามีนัดหมายอะไรเร็วๆ นี้ไหม" },
     ],
     rebounds: 0,
+    greeting: "pending",
+    attempts: new Map(),
   };
+}
+
+export function advanceGreeting(state: DirectorState, event: "start" | "played" | "elder-replied"): DirectorState {
+  const transition = {
+    start: ["pending", "playing"],
+    played: ["playing", "waiting-for-reply"],
+    "elder-replied": ["waiting-for-reply", "finished"],
+  } as const;
+  const [from, to] = transition[event];
+  return state.greeting === from ? { ...state, greeting: to } : state;
 }
 
 export function nextTopic(state: DirectorState): Topic | undefined {
@@ -27,6 +48,38 @@ export function nextTopic(state: DirectorState): Topic | undefined {
 export function coverTopic(state: DirectorState, id: string): DirectorState {
   if (!state.remaining.some((topic) => topic.id === id)) return state;
   return { ...state, remaining: state.remaining.filter((topic) => topic.id !== id) };
+}
+
+export function recordTopicAttempt(
+  state: DirectorState,
+  id: string,
+  action: "ask" | "unclear",
+  elderItemId?: string,
+): { state: DirectorState; result: "ask" | "retry" | "covered-unclear" | "limit" | "unchanged" } {
+  if (!state.remaining.some((topic) => topic.id === id)) return { state, result: "unchanged" };
+  const attempts = state.attempts.get(id) ?? { asked: 0, unclear: 0 };
+  if (action === "ask") {
+    if (attempts.asked >= 2) return { state, result: "limit" };
+    return {
+      state: {
+        ...state,
+        attempts: new Map(state.attempts).set(id, { ...attempts, asked: attempts.asked + 1, lastAskedAfter: elderItemId }),
+      },
+      result: "ask",
+    };
+  }
+  if (!elderItemId || attempts.lastAskedAfter === elderItemId ||
+      attempts.lastUnclearItem === elderItemId || attempts.unclear >= attempts.asked) {
+    return { state, result: "unchanged" };
+  }
+  const count = attempts.unclear + 1;
+  const updated = {
+    ...state,
+    attempts: new Map(state.attempts).set(id, { ...attempts, unclear: count, lastUnclearItem: elderItemId }),
+  };
+  return count >= 2
+    ? { state: coverTopic(updated, id), result: "covered-unclear" }
+    : { state: updated, result: "retry" };
 }
 
 export function canEnd(state: DirectorState, reason: unknown, lastElderText: string): boolean {
@@ -58,7 +111,7 @@ export function nextInstruction(state: DirectorState): string {
 }
 
 export function nextRebound(state: DirectorState, timing: ReboundTiming) {
-  if (state.rebounds >= MAX_REBOUNDS) return undefined;
+  if (state.greeting !== "finished" || state.rebounds >= MAX_REBOUNDS) return undefined;
 
   const responseStarted = timing.responseStartedAt ?? -Infinity;
   const speechStopped = timing.speechStoppedAt ?? -Infinity;

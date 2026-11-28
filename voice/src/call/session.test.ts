@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createBrowserSession } from "./session.js";
 
 const send = vi.fn<typeof fetch>();
-const greeting = "สวัสดีค่ะ คุณยาย ดิฉันเป็นผู้ช่วย AI ที่โทรมาแทนลูกๆ ของคุณยายนะคะ บทสนทนานี้จะถูกบันทึกเป็นข้อความให้ครอบครัวดูค่ะ ตอนนี้สะดวกคุยไหมคะ";
 
 beforeEach(() => {
   vi.stubEnv("OPENAI_API_KEY", "synthetic-test-key");
@@ -19,7 +18,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test("configures Thai transcription and passes the exact caller greeting to Realtime", async () => {
+test("configures Thai transcription and leaves automatic replies disabled during the browser greeting", async () => {
   await createBrowserSession();
   const { session } = JSON.parse(send.mock.calls[0][1]?.body as string);
   expect(session.audio.input.transcription).toEqual({
@@ -27,21 +26,25 @@ test("configures Thai transcription and passes the exact caller greeting to Real
     language: "th",
     prompt: "Thai conversation with an elderly woman about her health, medicines (amlodipine, metformin), mood and hospital appointments. May include some English.",
   });
-  expect(session.instructions).toContain(`Open with exactly these words, then wait for her answer:\n"${greeting}"`);
+  expect(session.instructions).toContain("For all later turns, skip greetings and introductions.");
   expect(session.instructions).toContain("ค่ะ for statements and คะ for questions");
-  expect(session.instructions).toContain("ask the question again once in simpler words");
+  expect(session.instructions).toContain("It allows at most one simpler retry.");
   expect(session.instructions).toContain("in this demo scenario her family will be alerted right away");
   expect(session.instructions).toContain("Ask exactly one question per turn");
   expect(session.instructions).toContain("Do not restart your previous sentence.");
   expect(session.audio.input.turn_detection).toEqual({
     type: "semantic_vad",
     eagerness: "low",
-    interrupt_response: true,
-    create_response: true,
+    interrupt_response: false,
+    create_response: false,
   });
   expect(session.audio.input.noise_reduction).toEqual({ type: "near_field" });
   expect(session.max_output_tokens).toBe(1500);
   expect(session.tools).toEqual([
+    expect.objectContaining({
+      name: "topic_turn",
+      parameters: expect.objectContaining({ required: ["topic", "action"] }),
+    }),
     expect.objectContaining({
       name: "topic_done",
       parameters: expect.objectContaining({

@@ -30,13 +30,24 @@ export async function createBrowserSession() {
           turn_detection: {
             type: "semantic_vad",
             eagerness: "low",
-            interrupt_response: true,
-            create_response: true,
+            // The browser enables these after the single opening response finishes playing.
+            interrupt_response: false,
+            create_response: false,
           },
         },
         output: { voice: requireEnv("OPENAI_REALTIME_VOICE") },
       },
       tools: [{
+        type: "function",
+        name: "topic_turn",
+        description: "Request permission to ask a topic question, or report that the elder's answer to the last question about that topic was unclear.",
+        parameters: {
+          type: "object",
+          properties: { topic: { type: "string", enum: topics }, action: { type: "string", enum: ["ask", "unclear"] } },
+          required: ["topic", "action"],
+          additionalProperties: false,
+        },
+      }, {
         type: "function",
         name: "topic_done",
         description: `Mark a topic after the elder confirms it. Valid topic IDs: ${topics.join(", ")}. Wait for the output before continuing.`,

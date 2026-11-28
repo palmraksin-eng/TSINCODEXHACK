@@ -61,3 +61,28 @@ test("throws after two invalid replies", async () => {
   await expect(extractCall(input, send)).rejects.toThrow("validation after two replies");
   expect(send).toHaveBeenCalledTimes(2);
 });
+
+test("asks extraction to use the corrected mood even when the original mood was confirmed", async () => {
+  const corrected = "ง่วงนิดหน่อย ไม่ใช่เหงา";
+  const moodTranscript = [
+    { ...transcript[0], speaker: "elder" as const, text: "รู้สึกเหงาค่ะ" },
+    { ...transcript[1], speaker: "ai" as const, text: "รู้สึกเหงาใช่ไหมคะ" },
+    { ...transcript[2], speaker: "elder" as const, text: "ใช่ค่ะ" },
+    { ...transcript[3], speaker: "elder" as const, text: corrected },
+  ];
+  const revised = {
+    ...extraction,
+    mood: { score: 3, reason: "She said she was a little sleepy.", evidence: corrected },
+    summary: "Yai clarified that she was a little sleepy. Medication was not discussed.",
+  };
+  const send = vi.fn().mockResolvedValue(JSON.stringify(revised));
+  const result = await extractCall({ ...input, transcript: moodTranscript }, send);
+
+  expect(send.mock.calls[0][0].instructions).toContain("Later corrections override earlier statements.");
+  expect(send.mock.calls[0][0].instructions).toContain("quote the corrected line as mood evidence");
+  expect(send.mock.calls[0][0].instructions).toContain("no advice, recommendations, or directions to the family");
+  expect(JSON.parse(send.mock.calls[0][0].input).transcript.map(({ text }: { text: string }) => text))
+    .toEqual(["รู้สึกเหงาค่ะ", "รู้สึกเหงาใช่ไหมคะ", "ใช่ค่ะ", corrected]);
+  expect(result.mood).toEqual(revised.mood);
+  expect(result.summary).not.toContain("lonely");
+});

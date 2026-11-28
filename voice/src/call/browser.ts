@@ -181,7 +181,7 @@ async function startCall() {
       hangupButton.disabled = false;
       status.textContent = "Check-in in progress.";
       current.timeout = setTimeout(() => void endCall(current), 4 * 60 * 1000);
-      channel.send(JSON.stringify({ type: "response.create" }));
+      director.start();
     };
     channel.onclose = () => {
       if (active === current && !hangupButton.disabled) void endCall(current, false);
