@@ -43,7 +43,7 @@ test("counts Thai or Latin letters without counting numbers, marks or punctuatio
 
 test("uses everyday Thai medicine names with a fallback for other medicines", () => {
   expect(spokenMedicationName("Amlodipine")).toBe("ยาความดัน");
-  expect(spokenMedicationName("Metformin")).toBe("ยาเบาหวาน");
+  expect(spokenMedicationName("Metformin")).toBe("ยาโรคเบาหวาน");
   expect(spokenMedicationName("Vitamin D")).toBe("Vitamin D");
 });
 
