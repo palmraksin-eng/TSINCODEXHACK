@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { request } from "./api";
 import { MoodChart } from "./MoodChart";
-import { translateSignal, useLanguage, type CopyKey } from "./i18n";
+import { FamilyMedicationCalendar } from "./FamilyMedicationCalendar";
+import { medicationDisplayName, translateSignal, useLanguage, type CopyKey } from "./i18n";
 
 type Permissions = { dashboard_access: boolean; summary_access: boolean; medication_access: boolean; mood_access: boolean; flags_access: boolean; transcript_access: boolean; digest_consent: boolean; daily_digest_consent: boolean };
 type Contact = { id: string; name: string; relation: string } & Permissions;
@@ -25,6 +26,7 @@ export function FamilyDashboard({ elderId }: { elderId: string }) {
   const [choices, setChoices] = useState<Permissions | null>(null);
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
+  const [familyTab, setFamilyTab] = useState<"overview" | "medications">("overview");
   const load = async (id: string) => {
     setLoading(true); setMessage(""); setData(null);
     try { setData(await request<FamilyData>(`/family/${elderId}?contact_id=${encodeURIComponent(id)}`)); }
@@ -93,7 +95,14 @@ export function FamilyDashboard({ elderId }: { elderId: string }) {
         {loading && <p className="muted">{language === "th" ? "กำลังโหลดข้อมูลที่แชร์…" : "Loading shared updates…"}</p>}
         {message && <p className="toast">{message}</p>}
         {!loading && !data && <section className="card locked-card"><div className="lock-icon">⌑</div><h2>{t("lockedTitle")}</h2><p className="muted">{t("lockedHelp")}</p></section>}
-        {data && <div className="content-grid family-grid">
+        {data && <div className="family-tabs" role="tablist" aria-label={language === "th" ? "หน้าครอบครัว" : "Family views"}>
+          <button role="tab" aria-selected={familyTab === "overview"} className={familyTab === "overview" ? "active" : ""} onClick={() => setFamilyTab("overview")}>{t("familyOverviewTab")}</button>
+          <button role="tab" aria-selected={familyTab === "medications"} className={familyTab === "medications" ? "active" : ""} onClick={() => setFamilyTab("medications")}>{t("familyMedicationTab")}</button>
+        </div>}
+        {data && familyTab === "medications" && (data.medications?.length
+          ? <FamilyMedicationCalendar medications={data.medications} />
+          : <section className="card locked-card"><h2>{data.medications ? t("calendarEmptyMedication") : t("calendarNoMedicationAccess")}</h2></section>)}
+        {data && familyTab === "overview" && <div className="content-grid family-grid">
           {data.summary && <section className="card family-summary"><div className="section-head"><div><p className="eyebrow">{t("latestCallSection")}</p><h2>{parentText("howToday")}</h2></div><span className="soft-tag">{data.summary.started_at?.slice(0,10)}</span></div><p className="summary-text">{language === "th" ? data.summary.summary_th : data.summary.summary_en}</p><p className="warm-detail">“{data.summary.warm_detail}”</p>{data.transcript && <details><summary>{language === "th" ? "ดูบทถอดเสียง (ได้รับอนุญาต)" : "View transcript (consented)"}</summary><pre>{data.transcript}</pre></details>}</section>}
           {data.daily_digest && <section className="card daily-digest"><div className="section-head"><div><p className="eyebrow">{t("digestTitle")}</p><h3>{parentText("dailyDigestTitle")}</h3></div><span className="soft-tag">{t("digestDate")} · {data.daily_digest.day}</span></div>
             {!digestHasDetails && <p className="muted">{t("digestNoSections")}</p>}
@@ -108,7 +117,7 @@ export function FamilyDashboard({ elderId }: { elderId: string }) {
             <div className="insight-list">{insights.map((key) => <article className="insight-item" key={key}><span className={`insight-icon insight-${key}`}>{key === "positive" ? "♡" : key === "refill" ? "＋" : key === "medicine" ? "✚" : "↗"}</span><div><strong>{t(key === "mood" ? "insightMoodTitle" : key === "medicine" ? "insightMedicineTitle" : key === "refill" ? "insightRefillTitle" : "insightPositiveTitle")}</strong><p>{key === "mood" && language === "th" ? `ช่วงนี้แนวโน้มอารมณ์ต่ำกว่าปกติ ลองโทรถาม${parentPronoun}ว่าวันนี้รู้สึกอย่างไร` : t(key === "mood" ? "insightMood" : key === "medicine" ? "insightMedicine" : key === "refill" ? "insightRefill" : "insightPositive")}</p></div></article>)}</div>
             <p className="tiny muted">{language === "th" ? "ข้อแนะนำจากข้อมูลที่แชร์ ไม่ใช่คำแนะนำทางการแพทย์" : "Suggestions use shared updates only; they are not medical advice."}</p>
           </section>
-          {data.medications && <section className="card"><p className="eyebrow">{t("medicines")}</p><h3>{t("thisWeek")}</h3>{data.medications.map((m) => <div key={m.name} className="med-row"><span className="med-dot">✚</span><div><strong>{m.name}</strong><small>{m.adherence_7d}% / 7d · {m.adherence_30d}% / 30d · {m.dose_text}</small></div><b>{m.refill_days_remaining <= 5 ? `${language === "th" ? "เติมยาใน" : "Refill"} ${m.refill_days_remaining}${language === "th" ? " วัน" : "d"}` : `${m.pills_remaining} ${language === "th" ? "เม็ด" : "left"}`}</b></div>)}</section>}
+          {data.medications && <section className="card"><p className="eyebrow">{t("medicines")}</p><h3>{t("thisWeek")}</h3>{data.medications.map((m) => <div key={m.name} className="med-row"><span className="med-dot">✚</span><div><strong>{medicationDisplayName(m.name, language)}</strong><small>{m.adherence_7d}% / 7d · {m.adherence_30d}% / 30d · {m.dose_text}</small></div><b>{m.refill_days_remaining <= 5 ? `${language === "th" ? "เติมยาใน" : "Refill"} ${m.refill_days_remaining}${language === "th" ? " วัน" : "d"}` : `${m.pills_remaining} ${language === "th" ? "เม็ด" : "left"}`}</b></div>)}</section>}
           {data.mood_points && <section className="card"><p className="eyebrow">{t("howBeen")}</p><h3>{t("recentMood")}</h3><MoodChart points={data.mood_points} language={language} /></section>}
           {data.flags && <section className="card"><p className="eyebrow">{t("familyCheckin")}</p><h3>{t("thingsKnow")}</h3>{data.flags.length ? data.flags.map((flag, i) => <div className={`alert-row ${flag.severity}`} key={`${flag.kind}-${i}`}><span>!</span><div><strong>{signalText(flag.reason)}</strong><small>{flag.created_at.slice(0,10)}</small></div></div>) : <p className="muted">{t("noFlagsShared")}</p>}</section>}
           {data.digest && <section className="card"><p className="eyebrow">{t("weeklyNote")}</p><h3>{t("weeklyDigest")}</h3><p className="muted">{language === "th" ? "ตัวอย่างสรุปรายสัปดาห์จากบทสนทนาล่าสุด" : data.digest.message}</p><span className="soft-tag">{t("previewOnly")}</span></section>}

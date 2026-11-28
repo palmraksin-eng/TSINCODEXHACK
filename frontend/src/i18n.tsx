@@ -6,14 +6,14 @@ const copy = {
   en: {
     language: "ภาษาไทย", care: "Care team", family: "Family view", simulate: "Simulate next day",
     careCircle: "CARE CIRCLE", eldersConnected: "elders connected", checkins: "CHECK IN TODAY", needHuman: "need a human touch",
-    sharedCare: "SHARED CARE", familiesLocal: "families + local team", callHistory: "CALL HISTORY", selectedElder: "for selected elder",
-    coordination: "CARE COORDINATION", todaysCheckins: "Today’s check-ins", sharedQueue: "A shared queue, so one sibling or volunteer does not carry the whole load.",
+    sharedCare: "SHARED CARE", familiesLocal: "patients with local support caregiver", callHistory: "AI CALL HISTORY", selectedElder: "for the elder receiving care",
+    coordination: "TODAY’S CARE LOAD", todaysCheckins: "People to see or talk to", sharedQueue: "A shared queue, so one sibling or volunteer does not carry the whole load.",
     elders: "elders", familyVolunteer: "Family + local volunteer", careTeam: "Care team", noConcerns: "No new concerns",
-    profile: "ELDER PROFILE · SYNTHETIC DEMO DATA", dailyCall: "Daily call", contacted: "Mark contacted", callNow: "Call now",
+    profile: "ELDER PROFILE · SYNTHETIC DEMO DATA", dailyCall: "Daily call", contacted: "Mark contacted", contactedToday: "Contacted today", humanUnrecorded: "Contact mark removed.", callNow: "Call now",
     mood: "Mood trend", wellbeing: "WELLBEING", days14: "14 days", meds: "MEDICATION JOURNAL", dailyLog: "Daily log", day: "Day",
     journalIntro: "Review and correct each scheduled dose. Updates are recorded as care-team edits.", taken: "Taken", missed: "Missed", unlogged: "Unlogged",
     editedByTeam: "Edited by care team", reportedInCall: "Reported in call", scheduledDose: "Scheduled dose", noDoses: "No scheduled doses recorded for this day.",
-    logDisclaimer: "Status history is for coordination only. It does not change the prescribed schedule.", callHistoryTitle: "Recent conversations", calls: "calls",
+    logDisclaimer: "Status history is for coordination only. It does not change the prescribed schedule.", callHistoryTitle: "Recent AI conversations", calls: "calls",
     flags: "FLAGS", needsAttention: "Needs attention", noOpenFlags: "No open flags.", callAgentSlot: "CALL AGENT INTEGRATION", callPanelSlot: "Call panel slot",
     palmSlot: "Palm’s call panel can mount here without changing the dashboard modules.", updatedDose: "Medication journal updated.", humanRecorded: "Human contact recorded.", dayAdvanced: "Demo day advanced.",
     familyIntro: "A LITTLE CHECK-IN, EVERY DAY", callMum: "Call {parent}",
@@ -37,18 +37,20 @@ const copy = {
     noSuggestions: "No new suggestions today. Keep up the regular check-ins.",
     trendDisclaimer: "Mood trends are analyzed by AI and may be inaccurate or contain mistakes. This is not a diagnosis.", languageLabel: "ไทย",
     phoneTitle: "Demo phone page", phoneDescription: "This screen belongs to Palm’s call-agent component. The dashboard and seed data are ready for it.", phoneBack: "Back to care dashboard",
+    familyOverviewTab: "Overview", familyMedicationTab: "Medicine calendar", calendarTitle: "Medication calendar", calendarIntro: "A shared view of reported doses. It does not change the prescribed schedule.",
+    calendarTaken: "All taken", calendarMissed: "Not taken", calendarPartial: "Partially taken", calendarUnlogged: "Not logged", calendarSelectDay: "Select a day to see dose details.", calendarDoses: "Dose details", calendarNoMedicationAccess: "Medication details are not shared with this family member.", calendarEmptyMedication: "No medication schedule is available for this elder.", calendarNoEvents: "No doses were logged for this day.",
   },
   th: {
     language: "English", care: "ผู้ดูแล", family: "ครอบครัว", simulate: "จำลองวันถัดไป",
     careCircle: "เครือข่ายการดูแล", eldersConnected: "ผู้สูงอายุในระบบ", checkins: "ติดตามวันนี้", needHuman: "ควรมีคนติดตาม",
-    sharedCare: "ดูแลร่วมกัน", familiesLocal: "ครอบครัวและทีมในพื้นที่", callHistory: "ประวัติการโทร", selectedElder: "ของผู้สูงอายุที่เลือก",
-    coordination: "ประสานงานการดูแล", todaysCheckins: "ติดตามวันนี้", sharedQueue: "แบ่งกันดูแล เพื่อไม่ให้ภาระตกอยู่กับคนใดคนหนึ่ง", elders: "ท่าน",
+    sharedCare: "ดูแลร่วมกัน", familiesLocal: "ผู้ป่วยที่มีผู้ดูแลเสริมในพื้นที่", callHistory: "ประวัติการโทรคุยกับ AI", selectedElder: "สำหรับผู้สูงอายุที่รับบริการ",
+    coordination: "ภาระการดูแลของวันนี้", todaysCheckins: "คนไข้ที่ควรพบ/คุยด้วย", sharedQueue: "แบ่งกันดูแล เพื่อไม่ให้ภาระตกอยู่กับคนใดคนหนึ่ง", elders: "ท่าน",
     familyVolunteer: "ครอบครัวและผู้ดูแลในพื้นที่", careTeam: "ผู้ดูแล", noConcerns: "ยังไม่มีเรื่องที่ต้องติดตาม",
-    profile: "ข้อมูลผู้สูงอายุ · ข้อมูลตัวอย่าง", dailyCall: "โทรทุกวัน", contacted: "บันทึกว่าติดต่อแล้ว", callNow: "โทรเลย",
+    profile: "ข้อมูลผู้สูงอายุ · ข้อมูลตัวอย่าง", dailyCall: "โทรทุกวัน", contacted: "ทำเครื่องหมายว่าติดต่อแล้ว", contactedToday: "ติดต่อแล้ววันนี้", humanUnrecorded: "ยกเลิกบันทึกการติดต่อแล้ว", callNow: "โทรเลย",
     mood: "แนวโน้มอารมณ์", wellbeing: "สุขภาวะ", days14: "14 วัน", meds: "บันทึกการใช้ยา", dailyLog: "บันทึกประจำวัน", day: "วันที่",
     journalIntro: "ตรวจสอบและแก้ไขสถานะยาตามเวลา ระบบจะบันทึกว่าแก้ไขโดยผู้ดูแล", taken: "รับประทานแล้ว", missed: "ยังไม่ได้รับประทาน", unlogged: "ยังไม่บันทึก",
     editedByTeam: "แก้ไขโดยผู้ดูแล", reportedInCall: "แจ้งระหว่างโทร", scheduledDose: "ยาตามกำหนด", noDoses: "ไม่มีรายการยาตามกำหนดในวันนี้",
-    logDisclaimer: "บันทึกนี้ใช้เพื่อประสานงานเท่านั้น ไม่ได้เปลี่ยนคำสั่งใช้ยา", callHistoryTitle: "บทสนทนาล่าสุด", calls: "ครั้ง",
+    logDisclaimer: "บันทึกนี้ใช้เพื่อประสานงานเท่านั้น ไม่ได้เปลี่ยนคำสั่งใช้ยา", callHistoryTitle: "ประวัติการโทรคุยกับ AI", calls: "ครั้ง",
     flags: "การแจ้งเตือน", needsAttention: "เรื่องที่ควรติดตาม", noOpenFlags: "ไม่มีการแจ้งเตือนที่ค้างอยู่", callAgentSlot: "ส่วนเชื่อมต่อระบบโทร", callPanelSlot: "พื้นที่สำหรับหน้าจอโทร",
     palmSlot: "สามารถเพิ่มหน้าจอโทรของ Palm ได้โดยไม่ต้องเปลี่ยนส่วนอื่นของแดชบอร์ด", updatedDose: "อัปเดตบันทึกการใช้ยาแล้ว", humanRecorded: "บันทึกการติดต่อแล้ว", dayAdvanced: "จำลองวันถัดไปแล้ว",
     familyIntro: "โทรถามไถ่กันทุกวัน", callMum: "โทรหา{parent}",
@@ -72,6 +74,8 @@ const copy = {
     insightPositiveTitle: "แบ่งปันช่วงเวลาดี ๆ ต่อไป", insightPositive: "การพูดคุยช่วงล่าสุดเป็นไปอย่างสม่ำเสมอ โทรทักทายกันต่อเพื่อรักษาความใกล้ชิด",
     noSuggestions: "วันนี้ยังไม่มีข้อแนะนำเพิ่มเติม โทรถามไถ่กันเป็นประจำต่อไป", trendDisclaimer: "แนวโน้มอารมณ์ถูกวิเคราะห์จาก AI อาจจะมีข้อผิดพลาด · เป็นเพียงแนวโน้ม ไม่ใช่การวินิจฉัย", languageLabel: "ไทย",
     phoneTitle: "หน้าจอโทรตัวอย่าง", phoneDescription: "หน้าจอนี้เป็นส่วนของระบบโทรโดย Palm ส่วนแดชบอร์ดและข้อมูลตัวอย่างพร้อมใช้งานแล้ว", phoneBack: "กลับไปหน้าแดชบอร์ดผู้ดูแล",
+    familyOverviewTab: "ภาพรวม", familyMedicationTab: "ปฏิทินการใช้ยา", calendarTitle: "ปฏิทินการใช้ยา", calendarIntro: "แสดงสถานะยาที่มีการรายงานเพื่อช่วยกันดูแล ไม่ได้เปลี่ยนแผนการใช้ยาที่แพทย์สั่ง",
+    calendarTaken: "รับประทานครบแล้ว", calendarMissed: "ไม่ได้รับประทาน", calendarPartial: "รับประทานบางส่วน", calendarUnlogged: "ยังไม่บันทึก", calendarSelectDay: "เลือกวันที่เพื่อดูรายละเอียดการรับประทานยา", calendarDoses: "รายละเอียดการใช้ยา", calendarNoMedicationAccess: "สมาชิกครอบครัวคนนี้ไม่ได้รับอนุญาตให้ดูข้อมูลยา", calendarEmptyMedication: "ไม่มีตารางยาที่แชร์สำหรับผู้สูงอายุท่านนี้", calendarNoEvents: "ไม่มีบันทึกการใช้ยาในวันนี้",
   },
 } as const;
 
@@ -100,6 +104,18 @@ const colorSurname: Record<string, string> = {
 
 export function elderDisplayName(id: string, name: string, nickname: string) {
   return `${name} (${nickname} ${colorSurname[id] || "ใจดี"})`;
+}
+
+const medicationPurposeTh: Record<string, string> = {
+  metformin: "ยาเบาหวาน",
+  amlodipine: "ยาควบคุมความดันโลหิต",
+  losartan: "ยาควบคุมความดันโลหิต",
+};
+
+export function medicationDisplayName(name: string, language: Language) {
+  if (language !== "th") return name;
+  const purpose = medicationPurposeTh[name.trim().toLocaleLowerCase()];
+  return purpose ? `${name} · ${purpose}` : name;
 }
 
 export function translateSignal(value: string, language: Language): string {
