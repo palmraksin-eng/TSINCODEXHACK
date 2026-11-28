@@ -48,9 +48,9 @@ flowchart LR
 
 ## How we used Codex
 
-- The [extraction prompt](claude/prompts/03_extraction.md) produced a Zod-validated call extraction and a check that reported evidence appears in the transcript.
-- The [browser-call prompt](claude/prompts/04_browser_call.md) built the WebRTC check-in, transcript collector, and delivery to the dashboard API.
-- The [call director prompt](claude/prompts/08_call_director.md) guided topic tracking and controlled call endings. We refined the flow after Thai role-play calls.
+- Codex implemented [structured extraction](voice/src/extract.ts) and a check that reported evidence appears in the transcript.
+- Codex built the [WebRTC check-in](voice/src/call/browser.ts), transcript collector, and delivery to the dashboard API.
+- The team used Codex to refine the [call director](voice/src/call/browser-director.ts) after Thai role-play calls, improving topic tracking and call endings.
 
 [AGENTS.md](AGENTS.md) records the team’s instructions for consent, synthetic data, and deterministic rules.
 
