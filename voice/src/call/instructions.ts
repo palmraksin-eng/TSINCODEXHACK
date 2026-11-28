@@ -4,7 +4,7 @@ export const OPENING_GREETING = "สวัสดีค่ะ คุณยาย 
 
 const medicationNames = new Map([
   ["amlodipine", "ยาความดัน"],
-  ["metformin", "ยาเบาหวาน"],
+  ["metformin", "ยาโรคเบาหวาน"],
 ]);
 
 export function spokenMedicationName(name: string): string {
