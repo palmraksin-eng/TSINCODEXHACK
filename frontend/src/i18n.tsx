@@ -1,0 +1,124 @@
+import { createContext, useContext, useState, type ReactNode } from "react";
+
+export type Language = "th" | "en";
+
+const copy = {
+  en: {
+    language: "ภาษาไทย", care: "Care team", family: "Family view", simulate: "Simulate next day",
+    careCircle: "CARE CIRCLE", eldersConnected: "elders connected", checkins: "CHECK IN TODAY", needHuman: "need a human touch",
+    sharedCare: "SHARED CARE", familiesLocal: "families + local team", callHistory: "CALL HISTORY", selectedElder: "for selected elder",
+    coordination: "CARE COORDINATION", todaysCheckins: "Today’s check-ins", sharedQueue: "A shared queue, so one sibling or volunteer does not carry the whole load.",
+    elders: "elders", familyVolunteer: "Family + local volunteer", careTeam: "Care team", noConcerns: "No new concerns",
+    profile: "ELDER PROFILE · SYNTHETIC DEMO DATA", dailyCall: "Daily call", contacted: "Mark contacted", callNow: "Call now",
+    mood: "Mood trend", wellbeing: "WELLBEING", days14: "14 days", meds: "MEDICATION JOURNAL", dailyLog: "Daily log", day: "Day",
+    journalIntro: "Review and correct each scheduled dose. Updates are recorded as care-team edits.", taken: "Taken", missed: "Missed", unlogged: "Unlogged",
+    editedByTeam: "Edited by care team", reportedInCall: "Reported in call", scheduledDose: "Scheduled dose", noDoses: "No scheduled doses recorded for this day.",
+    logDisclaimer: "Status history is for coordination only. It does not change the prescribed schedule.", callHistoryTitle: "Recent conversations", calls: "calls",
+    flags: "FLAGS", needsAttention: "Needs attention", noOpenFlags: "No open flags.", callAgentSlot: "CALL AGENT INTEGRATION", callPanelSlot: "Call panel slot",
+    palmSlot: "Palm’s call panel can mount here without changing the dashboard modules.", updatedDose: "Medication journal updated.", humanRecorded: "Human contact recorded.", dayAdvanced: "Demo day advanced.",
+    familyIntro: "A LITTLE CHECK-IN, EVERY DAY", callMum: "Call {parent}",
+    doingWell: "Doing well", worthCall: "Worth a call today", urgentAttention: "Needs attention now", latestCall: "LATEST CALL", howToday: "How Mum is today",
+    medicines: "MEDICINES", thisWeek: "This week", howBeen: "HOW SHE HAS BEEN", recentMood: "Recent mood trend", familyCheckin: "FAMILY CHECK-IN", thingsKnow: "Things to know",
+    noFlagsShared: "No flags to share today.", weeklyNote: "WEEKLY NOTE", weeklyDigest: "A small update for the family", previewOnly: "Preview only",
+    elderChoice: "ELDER’S CHOICE · FAMILY VIEW", familySharing: "Family sharing & consent", sharingIntro: "Choose what each sibling can see. The server applies these choices to every family request.",
+    siblingPreview: "Sibling in this preview", openFamily: "Open the family dashboard", openFamilyHelp: "Allow this sibling to see any shared details.",
+    callSummaries: "Call summaries", callSummariesHelp: "Short call notes and warm moments.", medicationUpdates: "Medication updates", medicationUpdatesHelp: "Scheduled medicines and reported adherence.",
+    moodTrend: "Mood trend", moodTrendHelp: "A gentle trend over recent calls.", flagsAlerts: "Flags and alerts", flagsAlertsHelp: "Items that may need a family check-in.",
+    transcript: "Call transcript", transcriptHelp: "Private words from the conversation.", weeklyConsent: "Weekly digest", weeklyConsentHelp: "A weekly summary for this sibling.",
+    dailyConsent: "Daily digest", dailyConsentHelp: "A summary of the day, shared only with your permission.", saveSharing: "Save sharing choices", sharingSaved: "Sharing choices saved.",
+    accessEnforced: "A sibling without permission receives no data for that section, even if they request its API route directly.",
+    lockedTitle: "These updates aren’t shared with this sibling", lockedHelp: "The elder can change the sharing choices here. A sibling cannot open private sections by changing the page or API request.",
+    latestCallSection: "LATEST CALL", english: "English", thai: "ภาษาไทย", digestTitle: "TODAY’S DIGEST", dailyDigestTitle: "Daily summary for {parent}",
+    digestNoSections: "No daily details are currently shared with this sibling.", digestNoCall: "No call summary is available for this day.", digestDate: "Day",
+    digestCall: "Call summary", digestMeds: "Medication log", digestMood: "Suggestions", digestFlags: "Follow-ups", digestNoMood: "No mood entry for this day.",
+    insights: "MOOD CHECK-IN", insightsTitle: "Suggestions", insightMoodTitle: "A gentle check-in may help", insightMood: "The recent mood trend is lower than usual. Consider calling to ask how today feels.",
+    insightMedicineTitle: "Coordinate a medicine check", insightMedicine: "A recent scheduled dose was marked missed. Ask how the routine is going; do not change the prescribed schedule.",
+    insightRefillTitle: "Plan ahead for a refill", insightRefill: "A medicine supply may run low soon. Coordinate with the family or care team.", insightPositiveTitle: "Keep sharing the good moments", insightPositive: "Recent check-ins show a steady pattern. A friendly call can help keep the connection going.",
+    noSuggestions: "No new suggestions today. Keep up the regular check-ins.",
+    trendDisclaimer: "Mood trends are analyzed by AI and may be inaccurate or contain mistakes. This is not a diagnosis.", languageLabel: "ไทย",
+    phoneTitle: "Demo phone page", phoneDescription: "This screen belongs to Palm’s call-agent component. The dashboard and seed data are ready for it.", phoneBack: "Back to care dashboard",
+  },
+  th: {
+    language: "English", care: "ผู้ดูแล", family: "ครอบครัว", simulate: "จำลองวันถัดไป",
+    careCircle: "เครือข่ายการดูแล", eldersConnected: "ผู้สูงอายุในระบบ", checkins: "ติดตามวันนี้", needHuman: "ควรมีคนติดตาม",
+    sharedCare: "ดูแลร่วมกัน", familiesLocal: "ครอบครัวและทีมในพื้นที่", callHistory: "ประวัติการโทร", selectedElder: "ของผู้สูงอายุที่เลือก",
+    coordination: "ประสานงานการดูแล", todaysCheckins: "ติดตามวันนี้", sharedQueue: "แบ่งกันดูแล เพื่อไม่ให้ภาระตกอยู่กับคนใดคนหนึ่ง", elders: "ท่าน",
+    familyVolunteer: "ครอบครัวและผู้ดูแลในพื้นที่", careTeam: "ผู้ดูแล", noConcerns: "ยังไม่มีเรื่องที่ต้องติดตาม",
+    profile: "ข้อมูลผู้สูงอายุ · ข้อมูลตัวอย่าง", dailyCall: "โทรทุกวัน", contacted: "บันทึกว่าติดต่อแล้ว", callNow: "โทรเลย",
+    mood: "แนวโน้มอารมณ์", wellbeing: "สุขภาวะ", days14: "14 วัน", meds: "บันทึกการใช้ยา", dailyLog: "บันทึกประจำวัน", day: "วันที่",
+    journalIntro: "ตรวจสอบและแก้ไขสถานะยาตามเวลา ระบบจะบันทึกว่าแก้ไขโดยผู้ดูแล", taken: "รับประทานแล้ว", missed: "ยังไม่ได้รับประทาน", unlogged: "ยังไม่บันทึก",
+    editedByTeam: "แก้ไขโดยผู้ดูแล", reportedInCall: "แจ้งระหว่างโทร", scheduledDose: "ยาตามกำหนด", noDoses: "ไม่มีรายการยาตามกำหนดในวันนี้",
+    logDisclaimer: "บันทึกนี้ใช้เพื่อประสานงานเท่านั้น ไม่ได้เปลี่ยนคำสั่งใช้ยา", callHistoryTitle: "บทสนทนาล่าสุด", calls: "ครั้ง",
+    flags: "การแจ้งเตือน", needsAttention: "เรื่องที่ควรติดตาม", noOpenFlags: "ไม่มีการแจ้งเตือนที่ค้างอยู่", callAgentSlot: "ส่วนเชื่อมต่อระบบโทร", callPanelSlot: "พื้นที่สำหรับหน้าจอโทร",
+    palmSlot: "สามารถเพิ่มหน้าจอโทรของ Palm ได้โดยไม่ต้องเปลี่ยนส่วนอื่นของแดชบอร์ด", updatedDose: "อัปเดตบันทึกการใช้ยาแล้ว", humanRecorded: "บันทึกการติดต่อแล้ว", dayAdvanced: "จำลองวันถัดไปแล้ว",
+    familyIntro: "โทรถามไถ่กันทุกวัน", callMum: "โทรหา{parent}",
+    doingWell: "วันนี้สบายดี", worthCall: "วันนี้ควรโทรไปคุยกับ{parent}นะ", urgentAttention: "ควรติดตามโดยเร็ว", latestCall: "สรุปการพูดคุย", howToday: "อารมณ์ของ{parent}",
+    medicines: "สรุปการรับประทานยา", thisWeek: "สัปดาห์นี้", howBeen: "ช่วงที่ผ่านมา", recentMood: "แนวโน้มอารมณ์ล่าสุด", familyCheckin: "ติดตามในครอบครัว", thingsKnow: "เรื่องที่ควรรู้",
+    noFlagsShared: "วันนี้ไม่มีเรื่องแจ้งเตือนสำหรับครอบครัว", weeklyNote: "สรุปรายสัปดาห์", weeklyDigest: "อัปเดตสั้น ๆ สำหรับครอบครัว", previewOnly: "ตัวอย่าง",
+    elderChoice: "สิทธิ์ที่ผู้สูงอายุเลือก · มุมมองครอบครัว", familySharing: "การแชร์ข้อมูลและความยินยอม", sharingIntro: "เลือกได้ว่าจะให้สมาชิกแต่ละคนเห็นข้อมูลใด ระบบจะตรวจสอบสิทธิ์ทุกครั้งที่เรียกดู",
+    siblingPreview: "เลือกสมาชิกครอบครัวในตัวอย่างนี้", openFamily: "เปิดหน้าครอบครัว", openFamilyHelp: "อนุญาตให้สมาชิกครอบครัวเห็นข้อมูลสรุป",
+    callSummaries: "สรุปการโทร", callSummariesHelp: "บันทึกการโทรสั้น ๆ และเรื่องราวดี ๆ", medicationUpdates: "ข้อมูลการใช้ยา", medicationUpdatesHelp: "กำหนดยาและการรายงานว่ารับประทานแล้ว",
+    moodTrend: "แนวโน้มอารมณ์", moodTrendHelp: "แนวโน้มจากการโทรครั้งที่ผ่านมา", flagsAlerts: "การแจ้งเตือน", flagsAlertsHelp: "เรื่องที่ครอบครัวอาจต้องช่วยติดตาม",
+    transcript: "บทถอดเสียงการโทร", transcriptHelp: "คำพูดส่วนตัวจากบทสนทนา", weeklyConsent: "สรุปรายสัปดาห์", weeklyConsentHelp: "สรุปประจำสัปดาห์สำหรับสมาชิกคนนี้",
+    dailyConsent: "สรุปประจำวัน", dailyConsentHelp: "สรุปเรื่องราวในแต่ละวัน แชร์เมื่อผู้สูงอายุยินยอมเท่านั้น", saveSharing: "บันทึกการตั้งค่าแชร์ข้อมูล", sharingSaved: "บันทึกการตั้งค่าการแชร์แล้ว",
+    accessEnforced: "หากไม่ได้รับอนุญาต สมาชิกจะไม่เห็นข้อมูลส่วนนั้น แม้จะพยายามเรียกข้อมูลโดยตรงก็ตาม",
+    lockedTitle: "สมาชิกคนนี้ไม่ได้รับอนุญาตให้ดูข้อมูล", lockedHelp: "ผู้สูงอายุสามารถเปลี่ยนการตั้งค่าการแชร์ได้ที่นี่ สมาชิกครอบครัวไม่สามารถเปิดดูส่วนที่เป็นส่วนตัวด้วยการเปลี่ยนหน้าเว็บหรือคำขอ API",
+    latestCallSection: "สรุปการพูดคุย", english: "English", thai: "ภาษาไทย", digestTitle: "สรุปวันนี้", dailyDigestTitle: "สรุปวันของ{parent}",
+    digestNoSections: "ขณะนี้ไม่มีข้อมูลประจำวันที่แชร์ให้สมาชิกคนนี้", digestNoCall: "ไม่มีสรุปการโทรของวันนี้", digestDate: "วันที่",
+    digestCall: "อารมณ์ของ{parent}", digestMeds: "สรุปการรับประทานยา", digestMood: "คำแนะนำ", digestFlags: "เรื่องที่ต้องติดตาม", digestNoMood: "ไม่มีบันทึกอารมณ์ของวันนี้",
+    insights: "การพูดคุยเรื่องอารมณ์", insightsTitle: "คำแนะนำ", insightMoodTitle: "ลองโทรถามไถ่ด้วยความห่วงใย", insightMood: "ช่วงนี้แนวโน้มอารมณ์ต่ำกว่าปกติ ลองโทรถามว่าวันนี้รู้สึกอย่างไร",
+    insightMedicineTitle: "ช่วยกันติดตามเรื่องยา", insightMedicine: "มีรายการยาที่ระบุว่ายังไม่ได้รับประทาน ลองถามถึงกิจวัตรการใช้ยา โดยไม่เปลี่ยนแปลงคำสั่งใช้ยา",
+    insightRefillTitle: "วางแผนเติมยาล่วงหน้า", insightRefill: "ยาอาจใกล้หมด ลองประสานงานกับครอบครัวหรือผู้ดูแล",
+    insightPositiveTitle: "แบ่งปันช่วงเวลาดี ๆ ต่อไป", insightPositive: "การพูดคุยช่วงล่าสุดเป็นไปอย่างสม่ำเสมอ โทรทักทายกันต่อเพื่อรักษาความใกล้ชิด",
+    noSuggestions: "วันนี้ยังไม่มีข้อแนะนำเพิ่มเติม โทรถามไถ่กันเป็นประจำต่อไป", trendDisclaimer: "แนวโน้มอารมณ์ถูกวิเคราะห์จาก AI อาจจะมีข้อผิดพลาด · เป็นเพียงแนวโน้ม ไม่ใช่การวินิจฉัย", languageLabel: "ไทย",
+    phoneTitle: "หน้าจอโทรตัวอย่าง", phoneDescription: "หน้าจอนี้เป็นส่วนของระบบโทรโดย Palm ส่วนแดชบอร์ดและข้อมูลตัวอย่างพร้อมใช้งานแล้ว", phoneBack: "กลับไปหน้าแดชบอร์ดผู้ดูแล",
+  },
+} as const;
+
+export type CopyKey = keyof typeof copy.en;
+const LanguageContext = createContext<{ language: Language; toggle: () => void; t: (key: CopyKey) => string }>({
+  language: "th", toggle: () => {}, t: (key) => copy.th[key],
+});
+
+export function LanguageProvider({ children }: { children: ReactNode }) {
+  const [language, setLanguage] = useState<Language>(() => localStorage.getItem("doo-language") === "en" ? "en" : "th");
+  const toggle = () => setLanguage((value) => {
+    const next = value === "th" ? "en" : "th";
+    localStorage.setItem("doo-language", next);
+    return next;
+  });
+  const t = (key: CopyKey) => copy[language][key];
+  return <LanguageContext.Provider value={{ language, toggle, t }}>{children}</LanguageContext.Provider>;
+}
+
+export function useLanguage() { return useContext(LanguageContext); }
+
+const colorSurname: Record<string, string> = {
+  somsri: "แดง", boonmee: "ทอง", lamduan: "ฟ้า", somchai: "เขียว",
+  mali: "ชมพู", pranee: "ม่วง", chai: "ขาว", duang: "น้ำเงิน",
+};
+
+export function elderDisplayName(id: string, name: string, nickname: string) {
+  return `${name} (${nickname} ${colorSurname[id] || "ใจดี"})`;
+}
+
+export function translateSignal(value: string, language: Language): string {
+  if (language === "en") return value;
+  const missed = value.match(/(\d+) missed dose/);
+  if (missed) return `พลาดยาตามกำหนด ${missed[1]} ครั้ง`;
+  const contact = value.match(/No human contact recorded for (\d+) days?/i);
+  if (contact) return `ผู้ดูแลยังไม่ได้ติดต่อมา ${contact[1]} วัน`;
+  const refill = value.match(/(.+) refill due in (\d+) days?/i);
+  if (refill) return `${refill[1]} อาจต้องเติมยาในอีก ${refill[2]} วัน`;
+  const calls = value.match(/(?:Three missed calls|No answer on (\d+) calls) in a row/i);
+  if (calls) return `ไม่ได้รับสาย ${calls[1] || "3"} ครั้งติดต่อกัน`;
+  if (value.includes("Low mood for 3 days with a missed dose")) return "อารมณ์ไม่สดใสต่อเนื่อง 3 วันและพลาดยา ควรโทรถามไถ่";
+  if (value.includes("Mood trend is worth checking")) return "ควรติดตามแนวโน้มอารมณ์";
+  if (value.includes("Mood trend needs attention")) return "แนวโน้มอารมณ์ควรได้รับการติดตาม";
+  if (value.includes("Your parent has seemed low for several days")) return "ช่วงนี้คุณแม่ดูไม่ค่อยสดใส ลองโทรถามไถ่ด้วยความห่วงใย";
+  const familyMissed = value.match(/Your parent missed (\d+) scheduled medicine doses? recently/i);
+  if (familyMissed) return `คุณแม่พลาดยาตามกำหนด ${familyMissed[1]} ครั้งในช่วงที่ผ่านมา`;
+  if (value.includes("Your parent missed")) return "คุณแม่พลาดยาตามกำหนด ควรโทรสอบถามด้วยความห่วงใย";
+  if (value.includes("Your parent may appreciate a check-in")) return "คุณแม่อาจอยากให้โทรถามไถ่";
+  return value;
+}

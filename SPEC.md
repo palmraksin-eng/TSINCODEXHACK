@@ -118,7 +118,8 @@ If `OPENAI_API_KEY` is missing, or `MOCK_MODE=1`, everything must still work end
 ## 3. Data model
 
 ```
-Elder         id, name_th, nickname_th, age, sex, province, district, subdistrict,
+Elder         id, kinship_th (ยาย | ตา | ป้า | ลุง), given_name_th, family_name_th, nickname_th,
+              age, sex, province, district, subdistrict,
               phone, lives_alone (bool), mode (caretaker | family_remote), checkin_time (HH:MM),
               language_notes, interests[] (e.g. "grandchildren",
               "temple", "Thai dramas"), consent_recorded_at, opted_out (bool), created_at
@@ -126,7 +127,7 @@ Caregiver     id, name, role (family | volunteer | care_manager), phone, area
               (family_remote elders are also assigned to their area's volunteer or care manager)
 Assignment    caregiver_id, elder_id
 FamilyContact id, elder_id, name, relation, channel (line | email | sms), handle,
-              digest_consent (bool), dashboard_access (bool),
+              digest_consent (bool; weekly), daily_digest_consent (bool), dashboard_access (bool),
               summary_access (bool), medication_access (bool), mood_access (bool),
               flags_access (bool), transcript_access (bool; only if the elder agreed),
               consent_updated_at
@@ -151,6 +152,10 @@ Digest        id, elder_id, week_start, body_th, body_en, status (draft | sent_m
 ```
 
 ## 4A. Caretaker dashboard (`/care`)
+
+### Names on the caretaker dashboard
+
+Everywhere on the caretaker dashboard (queue rows, elder page header, alerts, referrals), show the elder as **kinship term + given name, then the full name in brackets**: `{kinship_th}{given_name_th} ({given_name_th} {family_name_th})`, for example **ยายสมศรี (สมศรี แดง)** or **ลุงสมชาย (สมชาย เขียว)**. Put this in one shared `displayNameCare(elder)` helper so it's consistent. The family dashboard keeps using the family's own word for the parent ("แม่", "Mum").
 
 ### 4A.1 Triage queue (home page, the most important screen)
 
@@ -209,10 +214,12 @@ For an elder's adult children, checking on a parent who lives alone, usually fro
 - **Today, at a glance.** The parent's photo or initial, one of the three plain states from section 1 ("Doing well" / "Worth a call today" / "Needs attention now"), and up to 3 reasons in family wording. E.g. "Mum missed her evening blood-pressure pill twice this week."
 - **Ask Doo to call Mum now.** Starts a check-in call to the parent (the call panel, section 5, in `family` mode). While it runs, show its status ("Calling…", "Talking", "Ended") and live reason updates. After the call, show the summary and the warm detail. **Family members do not see live captions or transcripts** unless `transcript_access` is true, meaning the parent agreed.
 - **Medicines.** This week's adherence per medicine as simple ticks and crosses, plus a refill reminder ("Amlodipine runs out in 4 days") with a "I'll sort it" button that marks it handled.
-- **How Mum has been.** A gentle 2-week mood line with a shaded "usual" band and the caption "Trend, not diagnosis". Under it, conversation highlights: the warm details from recent calls ("She told Doo about the temple fair on Sunday").
+- **How Mum has been.** A gentle 2-week mood line with a shaded "usual" band and the caption "Trend, not diagnosis". Green means more positive, orange means near the usual pattern, and red means less positive. Under it, conversation highlights: the warm details from recent calls ("She told Doo about the temple fair on Sunday").
+- **Suggestions and insights.** Short, deterministic, non-diagnostic ideas based only on sections this sibling is allowed to see, such as offering a kind check-in or coordinating a refill.
 - **Help Doo be a better companion.** Family can set the daily check-in time and add things their parent loves talking about ("loves luk thung music", "proud of her grandson's football"). These feed `Elder.interests` and the agent's brief.
 - **Red-flag banner.** If a red flag fires (section 5.2), a red banner appears at the top: what happened in one line, "Call Mum now" (a normal phone call from the family member), call **1669**, and call the local health volunteer. Also send a mocked LINE notification.
 - **Weekly digest.** The family digest (4A.5) appears here as a card, with past weeks below it.
+- **Daily digest.** A dated day summary appears only when the elder has granted `daily_digest_consent`. Its call, medicine, mood, and flag details are each filtered by the matching section permission.
 - **Ask for extra help.** A button to request a referral to the local council (5.4). Doo then asks the parent for consent on the next call; nothing is drafted without the parent's yes.
 
 ### Consent and server-side visibility
@@ -287,7 +294,20 @@ When extraction or alerts show the elder needs more care than the service gives 
 
 ## 6. Seed data (`make seed`)
 
-8 elders across Khon Kaen, Chiang Mai, Songkhla and Nakhon Ratchasima, with Thai names and nicknames (e.g. ยายสมศรี, ตาบุญมี, ป้าลำดวน, ลุงสมชาย), 1–3 medications each, 2–3 weeks of call history, 2 caregivers, and family contacts.
+8 elders across Khon Kaen, Chiang Mai, Songkhla and Nakhon Ratchasima, with Thai names and nicknames, 1–3 medications each, 2–3 weeks of call history, 2 caregivers, and family contacts.
+
+**Family names are Thai colour words,** which also keeps the demo records visibly synthetic. Use exactly these:
+
+| Shown on caretaker dashboard | kinship_th | given_name_th | family_name_th |
+|---|---|---|---|
+| ยายสมศรี (สมศรี แดง) | ยาย | สมศรี | แดง (red) |
+| ลุงสมชาย (สมชาย เขียว) | ลุง | สมชาย | เขียว (green) |
+| ตาบุญมี (บุญมี ขาว) | ตา | บุญมี | ขาว (white) |
+| ป้าลำดวน (ลำดวน เหลือง) | ป้า | ลำดวน | เหลือง (yellow) |
+| ยายมาลี (มาลี ฟ้า) | ยาย | มาลี | ฟ้า (sky blue) |
+| ตาประเสริฐ (ประเสริฐ ม่วง) | ตา | ประเสริฐ | ม่วง (purple) |
+| ป้าบัวผัน (บัวผัน ชมพู) | ป้า | บัวผัน | ชมพู (pink) |
+| ลุงทองดี (ทองดี ส้ม) | ลุง | ทองดี | ส้ม (orange) |
 
 Generate **realistic** mood histories by running `ser_engine` on clips from `engine/samples/` (or `python -m ser_engine demo` output in `engine/results/demo_timeline.json`). Spread the cast so the queue tells a story:
 
@@ -304,8 +324,8 @@ Generate **realistic** mood histories by running `ser_engine` on clips from `eng
 Pand owns these four deliverables; implement them against the existing shared backend and React app:
 
 1. **Rules engine:** one `backend/signals.py` source for fixed priority weights, reason generation, low-mood/missed-dose rules, and deterministic red-flag matching. For the demo, three consecutive low-mood days together with a missed dose raises a watch flag; urgent red-flag matches create an urgent alert immediately. Keep reviewed Thai terms in editable configuration, never model judgement. The reviewed Thai phrase list is pending from the project owner; do not invent or silently activate replacement phrases.
-2. **Dashboard:** caretaker triage and elder details, plus the family view, showing call summaries, medication adherence, mood trends, and flags. Both views consume the same signals and records; family-facing wording is produced from those signals and no score is shown there.
-3. **Consent:** per-sibling section permissions described above, checked by backend dependencies/projections on every family endpoint, including summaries, medication, mood, flags, transcripts, and digests. Add tests proving denied fields are absent from API responses even when a UI could request them.
+2. **Dashboard:** caretaker triage and elder details, plus the family view, showing call summaries, medication adherence, mood trends, and flags. The care-team medication journal is date-selectable and lets the team correct a scheduled dose to taken, missed, or unlogged; edits are attributed to the care team and never alter the prescribed schedule. Both views consume the same signals and records; family-facing wording is produced from those signals and no score is shown there.
+3. **Consent:** per-sibling section permissions are managed from the Family view, not the Care Team dashboard. The backend checks permissions on every family response, including summaries, medication, mood, flags, transcripts, and digests. Denied fields stay absent from API responses even when a UI could request them.
 4. **Seed data:** the eight-elder story in section 6, with 2–3 weeks of history, per-contact permissions, and a repeatable simulate-next-day action. Keep demo records visibly synthetic.
 
 These are the Pand-owned slice of the broader roadmap; call transport, the live voice agent, and production authentication remain outside this slice. The API/data contracts must allow those components to integrate without implementing risk rules or consent filtering a second time.

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import date, datetime, timezone
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
@@ -40,6 +40,11 @@ class ConsentUpdate(BaseModel):
     flags_access: bool = False
     transcript_access: bool = False
     digest_consent: bool = False
+    daily_digest_consent: bool = False
+
+
+class DoseEventUpdate(BaseModel):
+    status: Literal["taken", "missed", "unknown"]
 
 
 def _family_contact(db: Any, elder_id: str, contact_id: str) -> Any:
@@ -58,7 +63,7 @@ def demo_family_contacts(elder_id: str) -> list[dict[str, Any]]:
     db = connect()
     try:
         rows = db.execute("""SELECT id,name,relation,dashboard_access,summary_access,
-          medication_access,mood_access,flags_access,transcript_access,digest_consent
+          medication_access,mood_access,flags_access,transcript_access,digest_consent,daily_digest_consent
           FROM family_contacts WHERE elder_id=? ORDER BY name""", (elder_id,)).fetchall()
         if not rows:
             raise HTTPException(404, "No demo family contacts")
@@ -121,10 +126,10 @@ def family_dashboard(elder_id: str, contact_id: str = Query(...)) -> dict[str, A
         elder, contact = _family_contact(db, elder_id, contact_id)
         permissions = {key: bool(contact[key]) for key in (
             "summary_access", "medication_access", "mood_access", "flags_access",
-            "transcript_access", "digest_consent")}
+            "transcript_access", "digest_consent", "daily_digest_consent")}
         result: dict[str, Any] = {
             "elder": {"id": elder["id"], "name_th": elder["name_th"], "nickname_th": elder["nickname_th"],
-                      "province": elder["province"], "checkin_time": elder["checkin_time"],
+                      "sex": elder["sex"], "province": elder["province"], "checkin_time": elder["checkin_time"],
                       "interests": json_load(elder["interests_json"], [])},
             "contact": {"id": contact["id"], "name": contact["name"], "relation": contact["relation"]},
             "permissions": permissions,
@@ -155,6 +160,29 @@ def family_dashboard(elder_id: str, contact_id: str = Query(...)) -> dict[str, A
             result["transcript"] = row["transcript_th"] if row else None
         if contact["digest_consent"] and elder["consent_recorded_at"]:
             result["digest"] = {"status": "preview", "message": "Weekly digest preview is based on recent calls."}
+        if contact["daily_digest_consent"] and elder["consent_recorded_at"]:
+            call = db.execute("SELECT * FROM calls WHERE elder_id=? AND answered=1 ORDER BY started_at DESC LIMIT 1", (elder_id,)).fetchone()
+            day = (call["demo_day"] or call["started_at"][:10]) if call else date.today().isoformat()
+            digest: dict[str, Any] = {"day": day}
+            if contact["summary_access"]:
+                digest["call_summary_th"] = call["summary_th"] if call else None
+                digest["call_summary_en"] = call["summary_en"] if call else None
+            if contact["medication_access"]:
+                doses = db.execute("""SELECT COUNT(*) scheduled,
+                    SUM(CASE WHEN status='taken' THEN 1 ELSE 0 END) taken,
+                    SUM(CASE WHEN status='missed' THEN 1 ELSE 0 END) missed
+                    FROM dose_events d JOIN medications m ON m.id=d.medication_id
+                    WHERE m.elder_id=? AND substr(d.scheduled_at,1,10)=?""", (elder_id, day)).fetchone()
+                digest["medication"] = {"scheduled": doses["scheduled"] or 0,
+                    "taken": doses["taken"] or 0, "missed": doses["missed"] or 0}
+            if contact["mood_access"]:
+                mood = db.execute("SELECT status,concern_score FROM mood_points WHERE elder_id=? AND substr(ts,1,10)=? ORDER BY ts DESC LIMIT 1",
+                                  (elder_id, day)).fetchone()
+                digest["mood"] = None if mood is None else {"status": mood["status"], "concern_score": mood["concern_score"]}
+            if contact["flags_access"]:
+                current = elder_signals(elder_id, db).as_dict("family")["flags"]
+                digest["flags"] = [flag for flag in current if str(flag.get("created_at", ""))[:10] == day]
+            result["daily_digest"] = digest
         return result
     finally:
         db.close()
@@ -173,10 +201,11 @@ def update_demo_consent(payload: ConsentUpdate) -> dict[str, Any]:
         now = datetime.now(timezone.utc).isoformat()
         shared = payload.dashboard_access
         db.execute("""UPDATE family_contacts SET dashboard_access=?,summary_access=?,medication_access=?,
-          mood_access=?,flags_access=?,transcript_access=?,digest_consent=?,consent_updated_at=? WHERE id=?""",
+          mood_access=?,flags_access=?,transcript_access=?,digest_consent=?,daily_digest_consent=?,consent_updated_at=? WHERE id=?""",
           (int(shared), int(payload.summary_access and shared), int(payload.medication_access and shared),
            int(payload.mood_access and shared), int(payload.flags_access and shared),
-           int(payload.transcript_access and shared), int(payload.digest_consent and shared), now, payload.contact_id))
+           int(payload.transcript_access and shared), int(payload.digest_consent and shared),
+           int(payload.daily_digest_consent and shared), now, payload.contact_id))
         db.commit()
         return {"contact_id": payload.contact_id, "permissions": {
             "dashboard_access": shared,
@@ -186,6 +215,7 @@ def update_demo_consent(payload: ConsentUpdate) -> dict[str, Any]:
             "flags_access": payload.flags_access and shared,
             "transcript_access": payload.transcript_access and shared,
             "digest_consent": payload.digest_consent and shared,
+            "daily_digest_consent": payload.daily_digest_consent and shared,
         }}
     finally:
         db.close()
@@ -240,6 +270,24 @@ def mark_contacted(elder_id: str) -> dict[str, str]:
         db.execute("INSERT INTO human_contacts VALUES(?,?,?,?)", (uuid.uuid4().hex, elder_id, stamp, None))
         db.commit()
         return {"status": "recorded", "contacted_at": stamp}
+    finally:
+        db.close()
+
+
+@router.patch("/elders/{elder_id}/dose-events/{event_id}")
+def update_dose_event(elder_id: str, event_id: str, payload: DoseEventUpdate) -> dict[str, Any]:
+    """Let the care team correct a synthetic/demo medication journal entry."""
+    db = connect()
+    try:
+        event = db.execute("""SELECT d.id FROM dose_events d
+          JOIN medications m ON m.id=d.medication_id
+          WHERE d.id=? AND m.elder_id=?""", (event_id, elder_id)).fetchone()
+        if event is None:
+            raise HTTPException(404, "Medication log entry not found")
+        db.execute("UPDATE dose_events SET status=?,source='care_team_edit' WHERE id=?",
+                   (payload.status, event_id))
+        db.commit()
+        return {"id": event_id, "status": payload.status, "source": "care_team_edit"}
     finally:
         db.close()
 
