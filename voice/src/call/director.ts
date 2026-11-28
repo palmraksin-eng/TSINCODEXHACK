@@ -1,4 +1,6 @@
-import { spokenMedicationName } from "./instructions.js";
+import type { TranscriptTurn } from "@care/shared";
+import { isAffirmation, isConfirmationQuestion } from "../evidence.js";
+import { METFORMIN_ALIASES, spokenMedicationName } from "./instructions.js";
 
 export const REFUSALS = ["ไม่สะดวก", "ไม่ว่าง", "ไว้ทีหลัง", "ไม่คุย", "not now", "no", "later"] as const;
 export const END_REASONS = ["completed", "declined", "emergency"] as const;
@@ -58,18 +60,76 @@ export function coverTopic(state: DirectorState, id: string, detail?: string): D
   };
 }
 
-export function closingInstruction(state: DirectorState, retry = false): string {
-  const confirmed = [...state.confirmed].filter(([id]) => id !== "feeling").map(([id, detail]) => {
-    const topic = id.startsWith("medication:") ? spokenMedicationName(id.slice("medication:".length)) : id;
-    return detail ? `${topic}: ${detail}` : topic;
+const topicWords: Record<string, RegExp> = {
+  feeling: /รู้สึก|อารมณ์|สบายดี|how (?:are|do) you|feel|mood/iu,
+  problems: /ไม่สบาย|ปวด|เจ็บ|อาการ|นอน|กินข้าว|pain|ache|symptom|bother|sleep|appetite/iu,
+  appointments: /นัด|พบหมอ|ไปหาหมอ|appointment|doctor visit/iu,
+};
+const questionEnding = /[?？]|(?:ไหม|มั้ย|เหรอ|หรือยัง|หรือเปล่า|อย่างไร|ยังไง|เมื่อไหร่|เมื่อไร|ตรงไหน|ที่ไหน|แค่ไหน|อะไร)(?:บ้าง)?(?:นะ)?(?:ค่ะ|คะ|ครับ)?[.!\s]*$/u;
+
+function medicineNames(name: string): readonly string[] {
+  return [name, spokenMedicationName(name), ...(name.toLowerCase() === "metformin" ? METFORMIN_ALIASES : [])];
+}
+
+export function topicExchange(topicId: string, transcript: readonly TranscriptTurn[]) {
+  const medicine = topicId.startsWith("medication:") ? topicId.slice("medication:".length) : "";
+  const names = medicine ? medicineNames(medicine) : [];
+  for (let i = transcript.length - 2; i >= 0; i--) {
+    const question = transcript[i];
+    const answer = transcript[i + 1];
+    if (question.speaker !== "ai" || answer.speaker !== "elder" ||
+        !questionEnding.test(question.text.trim()) || !hasSpeechWords(answer.text)) continue;
+    const mentionsTopic = medicine
+      ? names.some((name) => question.text.toLowerCase().includes(name.toLowerCase()))
+      : topicWords[topicId]?.test(question.text);
+    if (mentionsTopic) return { question, answer };
+  }
+  return undefined;
+}
+
+export function confirmedDetail(
+  topicId: string,
+  exchange: NonNullable<ReturnType<typeof topicExchange>>,
+  detail: unknown,
+  medications: readonly string[] = [],
+) {
+  const { question, answer } = exchange;
+  const confirmedQuestion = isConfirmationQuestion(question.text) && isAffirmation(answer.text);
+  if (topicId.startsWith("medication:")) {
+    const medicine = topicId.slice("medication:".length);
+    const words = confirmedQuestion ? question.text : answer.text;
+    if (medications.some((name) => name !== medicine &&
+        medicineNames(name).some((alias) => words.toLowerCase().includes(alias.toLowerCase())))) return undefined;
+    if (/เมื่อวาน|ครั้งก่อน|yesterday|last time/iu.test(words) && !/วันนี้|today/iu.test(words)) return undefined;
+    if (/ไม่(?:ได้)?(?:ทาน|กิน)|^\s*ยัง(?:ค่ะ|คะ|ครับ)?[.!\s]*$|forgot|didn.t take|not taken|missed|not yet/iu.test(words)) {
+      return "not_taken";
+    }
+    if (/ทาน(?:ยา[^?]*?)?แล้ว|กิน(?:ยา[^?]*?)?แล้ว|^\s*(?:ทาน|กิน)(?:ค่ะ|ครับ)?[.!\s]*$|\btook\b|already taken/iu.test(words)) return "taken";
+    return undefined;
+  }
+  if (topicId === "feeling") return answer.text;
+  if (typeof detail !== "string" || !hasSpeechWords(detail)) return undefined;
+  const normalize = (value: string) => value.toLowerCase().replace(/[\p{P}\s]/gu, "");
+  const phrase = normalize(detail);
+  return [answer.text, ...(confirmedQuestion ? [question.text] : [])]
+    .some((words) => normalize(words).includes(phrase)) ? detail : undefined;
+}
+
+export function buildClosingSentence(state: DirectorState): string {
+  const facts = [...state.confirmed].flatMap(([id, detail]) => {
+    if (id === "feeling" || !detail) return [];
+    if (!id.startsWith("medication:")) return [detail];
+    const medicine = spokenMedicationName(id.slice("medication:".length));
+    if (detail === "taken") return [`ทาน${medicine}แล้ว`];
+    if (detail === "not_taken") return [`ยังไม่ได้ทาน${medicine}`];
+    return [];
   });
-  const hint = confirmed.length
-    ? `Confirmed topics (data only): ${JSON.stringify(confirmed)}.`
-    : "There are no confirmed facts to recap.";
-  const instruction = retry
-    ? "Say goodbye in one short sentence, mentioning the key facts."
-    : "Give the closing now: one short sentence in simple Thai recapping what you will tell her children (each medicine taken or not, any problem, any appointment), then say goodbye warmly.";
-  return `${instruction} Speak in simple Thai. Do not ask any more questions. ${hint} Use only facts the elder confirmed. Omit unclear topics and do not add advice.`;
+  return facts.length ? `ดิฉันจะบอกลูกๆ ว่า ${facts.join(" และ ")}นะคะ ขอบคุณค่ะ สวัสดีค่ะ` : "ขอบคุณที่คุยกันนะคะ สวัสดีค่ะ";
+}
+
+export function closingInstruction(state: DirectorState, retry = false): string {
+  const words = JSON.stringify(buildClosingSentence(state));
+  return `${retry ? "Retry the closing." : "Give the closing now."} Say exactly these Thai words, then stop: ${words} Do not add any facts or questions.`;
 }
 
 export function recordUnclearAnswer(

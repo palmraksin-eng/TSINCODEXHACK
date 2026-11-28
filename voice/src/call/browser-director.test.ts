@@ -1,3 +1,4 @@
+import type { TranscriptTurn } from "@care/shared";
 import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
 import { afterEach, expect, test, vi } from "vitest";
 import { attachDirector } from "./browser-director.js";
@@ -10,13 +11,20 @@ function mockDirector() {
   const send = vi.fn<(event: string) => void>();
   const end = vi.fn();
   const log = vi.fn();
+  const transcript: TranscriptTurn[] = [];
   const director = attachDirector(
     { readyState: "open", send } as unknown as RTCDataChannel,
     { expectedMedications: ["Amlodipine"], instructions: "Original instructions." },
     end,
     log,
+    () => transcript,
   );
   return {
+    exchange: (question: string, answer: string) => {
+      const at = "2026-11-28T09:00:00+07:00";
+      transcript.push({ itemId: `item-${transcript.length}`, speaker: "ai", text: question, at });
+      transcript.push({ itemId: `item-${transcript.length}`, speaker: "elder", text: answer, at });
+    },
     receive: (event: { type: string; [key: string]: unknown }) => director.observe(event as unknown as RealtimeServerEvent),
     sent: () => send.mock.calls.map(([event]) => JSON.parse(event)),
     clearSent: () => send.mockClear(),
@@ -115,7 +123,8 @@ test("rejects a decline after an affirmative reply and requests the next questio
 });
 
 test("acknowledges covered topics with the next topic and waits for closing audio to finish", () => {
-  const { receive, sent, end } = mockDirector();
+  const { receive, sent, end, exchange } = mockDirector();
+  exchange("วันนี้รู้สึกอย่างไรบ้างคะ", "สบายดีค่ะ");
   receive({ type: "response.created", response: { id: "topic-reply" } });
   receive({
     type: "response.done",
@@ -155,6 +164,7 @@ test("moves on after two unclear topic_done answers without a separate permissio
       ] },
     });
   };
+  call.exchange("ทานยาความดันแล้วหรือยังคะ", "ไม่แน่ใจค่ะ");
   hear(call, "first-answer", "ไม่แน่ใจค่ะ");
   unclear("first-unclear");
   expect(sent().at(-2).item.output).toContain("once more in simpler words");
@@ -163,6 +173,7 @@ test("moves on after two unclear topic_done answers without a separate permissio
   receive({ type: "output_audio_buffer.started", response_id: "retry-question" });
   receive({ type: "response.done", response: { id: "retry-question", status: "completed" } });
   receive({ type: "output_audio_buffer.stopped", response_id: "retry-question" });
+  call.exchange("วันนี้กินยาความดันแล้วไหมคะ", "จำไม่ได้ค่ะ");
   hear(call, "second-answer", "จำไม่ได้ค่ะ");
   unclear("second-unclear");
   expect(sent().at(-2).item.output).toContain("still unclear after two tries");
@@ -214,6 +225,10 @@ test("noise does not refresh the silence timer", async () => {
 });
 
 function completeTopics(call: ReturnType<typeof mockDirector>, includeEndTool = false) {
+  call.exchange("วันนี้รู้สึกอย่างไรบ้างคะ", "สบายดีค่ะ");
+  call.exchange("ทานยาความดันแล้วหรือยังคะ", "ทานแล้วค่ะ");
+  call.exchange("มีอาการปวดไหมคะ", "ไม่มีอาการปวดค่ะ");
+  call.exchange("มีนัดหมอเร็วๆ นี้ไหมคะ", "มีนัดวันอังคารค่ะ");
   const topics = [
     ["feeling", "สบายดีค่ะ"],
     ["medication:Amlodipine", "ทานแล้ว"],
@@ -239,7 +254,7 @@ test("requests one app-driven recap and hangs up only after that response's play
   receive({ type: "output_audio_buffer.stopped", response_id: "last-check-in" });
   expect(sent().filter(({ type }) => type === "response.create")).toHaveLength(1);
   expect(sent().at(-1).response).toMatchObject({ metadata: { director_closing: "1" }, tool_choice: "none" });
-  expect(sent().at(-1).response.instructions).toContain("ยาความดัน: ทานแล้ว");
+  expect(sent().at(-1).response.instructions).toContain("ทานยาความดันแล้ว");
   expect(sent().at(-1).response.instructions).toContain("มีนัดวันอังคาร");
   expect(end).not.toHaveBeenCalled();
 
@@ -267,7 +282,7 @@ test("retries a recap once when audio never starts, then reports timeout", async
   expect(call.sent().at(-2)).toEqual({ type: "response.cancel", response_id: "stalled" });
   expect(call.sent().at(-1).response).toMatchObject({
     metadata: { director_closing: "2" },
-    instructions: expect.stringContaining("Say goodbye in one short sentence, mentioning the key facts"),
+    instructions: expect.stringContaining("Retry the closing."),
   });
   await vi.advanceTimersByTimeAsync(3999);
   expect(call.end).not.toHaveBeenCalled();
@@ -304,4 +319,20 @@ test("does not send the silence guard within six seconds of greeting playback", 
   await vi.advanceTimersByTimeAsync(6000);
   expect(call.sent().at(-1).response.metadata).toEqual({ director_rebound: "1" });
   call.stop();
+});
+
+test("rejects an unasked medicine and cannot close on memory facts", () => {
+  const { exchange, receive, sent, end, stop } = mockDirector();
+  exchange("วันนี้รู้สึกอย่างไรบ้างคะ", "สบายดีค่ะ");
+  receive({ type: "response.created", response: { id: "unsupported" } });
+  receive({ type: "response.done", response: { id: "unsupported", status: "completed", output: [
+    { type: "function_call", call_id: "medicine", name: "topic_done",
+      arguments: '{"topic":"medication:Amlodipine","outcome":"confirmed","detail":"ทานแล้วเมื่อวาน"}' },
+    { type: "function_call", call_id: "end", name: "end_check_in", arguments: '{"reason":"completed"}' },
+  ] } });
+  expect(sent().find(({ item }) => item?.call_id === "medicine").item.output).toContain("Ask now");
+  expect(sent().find(({ item }) => item?.call_id === "end").item.output).toContain("Not finished");
+  expect(sent().some(({ response }) => response?.metadata?.director_closing)).toBe(false);
+  expect(end).not.toHaveBeenCalled();
+  stop();
 });

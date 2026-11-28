@@ -1,7 +1,7 @@
 import type { CallExtraction, TranscriptTurn } from "@care/shared";
 
 export const AFFIRMATIONS = [
-  "ใช่", "ค่ะ", "คะ", "ครับ", "ถูก", "ถูกต้อง", "จ้ะ", "จ้า", "yes", "yeah", "right", "correct",
+  "ใช่", "ค่ะ", "คะ", "ครับ", "ถูก", "ถูกต้อง", "ตรง", "จ้ะ", "จ้า", "yes", "yeah", "right", "correct",
 ] as const;
 
 function normalize(text: string): string {
@@ -13,6 +13,10 @@ const affirmationStart = new RegExp(`^${affirmationWord}(?=$|[\\s.!?,…])`, "u"
 const affirmationOnly = new RegExp(`^${affirmationWord}(?:[\\s.!?,…]+${affirmationWord})*[\\s.!?,…]*$`, "u");
 const correction = /\b(?:no|not|but|actually|wrong)\b|ไม่ใช่|ไม่ถูก|ไม่ได้|แต่/u;
 const confirmationQuestion = /(?:ใช่(?:ไหม|มั้ย)|ถูก(?:ไหม|มั้ย)|หรือเปล่า|เหรอ)(?:ค่ะ|คะ|ครับ)?[\s.!?…]*$|(?:\b(?:is that (?:right|correct)|did i get that right)|,\s*(?:right|correct))\s*\?$/u;
+
+export function isConfirmationQuestion(text: string): boolean {
+  return confirmationQuestion.test(normalize(text));
+}
 
 export function isAffirmation(text: string): boolean {
   const normalized = normalize(text);
@@ -35,7 +39,7 @@ export function guardEvidence(extraction: CallExtraction, transcript: Transcript
     const line = normalize(text);
     const reply = transcript[index + 1];
     if (speaker === "elder") return hasContent(line) ? [line] : [];
-    if (reply?.speaker === "elder" && confirmationQuestion.test(line) && isAffirmation(reply.text)) {
+    if (reply?.speaker === "elder" && isConfirmationQuestion(line) && isAffirmation(reply.text)) {
       const previous = transcript[index - 1];
       confirmations.push({
         question: text,

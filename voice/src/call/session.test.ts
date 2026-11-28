@@ -9,7 +9,7 @@ beforeEach(() => {
   vi.stubEnv("OPENAI_REALTIME_VOICE", "synthetic-voice");
   vi.stubEnv("OPENAI_TRANSCRIBE_MODEL", undefined);
   vi.stubEnv("OPENAI_TRANSCRIBE_LANGUAGE", undefined);
-  send.mockReset().mockResolvedValue(Response.json({ value: "ek_synthetic" }));
+  send.mockReset().mockImplementation(async () => Response.json({ value: "ek_synthetic" }));
   vi.stubGlobal("fetch", send);
 });
 
@@ -69,4 +69,20 @@ test("uses environment overrides and omits the context prompt for unsupported mo
   await createBrowserSession();
   const { session } = JSON.parse(send.mock.calls[0][1]?.body as string);
   expect(session.audio.input.transcription).toEqual({ model: "gpt-realtime-whisper", language: "en" });
+});
+
+test("a fresh session never reads or includes recent-call memory", async () => {
+  const memory = await import("./memory.js");
+  const readMemory = vi.spyOn(memory, "readLastCallMemory").mockResolvedValue("Last call: back pain.");
+  try {
+    const fresh = await createBrowserSession(true);
+    expect(fresh.memoryEnabled).toBe(false);
+    expect(fresh.instructions).not.toContain("Last call: back pain.");
+    expect(readMemory).not.toHaveBeenCalled();
+    const normal = await createBrowserSession();
+    expect(normal.memoryEnabled).toBe(true);
+    expect(normal.instructions).toContain("Last call: back pain.");
+  } finally {
+    readMemory.mockRestore();
+  }
 });

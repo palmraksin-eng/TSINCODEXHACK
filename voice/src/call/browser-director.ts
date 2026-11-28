@@ -1,8 +1,10 @@
 import type { RealtimeClientEvent, RealtimeServerEvent, RealtimeConversationItemFunctionCall } from "openai/resources/realtime/realtime";
+import type { TranscriptTurn } from "@care/shared";
 import {
   advanceGreeting,
   canEnd,
   closingInstruction,
+  confirmedDetail,
   coverTopic,
   createDirectorState,
   hasSpeechWords,
@@ -11,6 +13,7 @@ import {
   recordUnclearAnswer,
   silenceInstruction,
   SILENCE_INTERVAL_MS,
+  topicExchange,
   type CallEndReason,
 } from "./director.js";
 import { OPENING_GREETING } from "./instructions.js";
@@ -28,6 +31,7 @@ export function attachDirector(
   session: DirectorSession,
   endCall: (reason: CallEndReason) => void,
   log: (decision: string, detail?: unknown) => void,
+  getTranscript: () => readonly TranscriptTurn[],
 ) {
   const initialState = createDirectorState(session.expectedMedications);
   let state = initialState;
@@ -181,9 +185,17 @@ export function attachDirector(
       return;
     }
 
+    const exchange = topicExchange(topic.id, getTranscript());
+    if (!exchange) {
+      const instruction = `This topic was not asked and answered in this call. Ask now: "${topic.hint}"`;
+      replyToTool(callId, instruction);
+      queueReply(instruction);
+      log("topic rejected", { topic: topic.id });
+      return;
+    }
     let instruction: string;
     if (outcome === "unclear") {
-      const { state: updated, result } = recordUnclearAnswer(state, topic.id, lastElderItem);
+      const { state: updated, result } = recordUnclearAnswer(state, topic.id, exchange.answer.itemId);
       state = updated;
       if (result === "unchanged") {
         replyToTool(callId, "No change. Wait for a new answer before reporting another unclear turn.");
@@ -193,7 +205,14 @@ export function attachDirector(
         ? `One answer was unclear. Ask it once more in simpler words (${topic.hint}).`
         : `The answer is still unclear after two tries. Acknowledge it briefly and move on. ${nextInstruction(state)}`;
     } else {
-      state = coverTopic(state, topic.id, typeof detail === "string" ? detail : "");
+      const fact = confirmedDetail(topic.id, exchange, detail, session.expectedMedications);
+      if (!fact) {
+        const instruction = `That fact is not supported by the answer. Clarify it neutrally: "${topic.hint}"`;
+        replyToTool(callId, instruction);
+        queueReply(instruction);
+        return;
+      }
+      state = coverTopic(state, topic.id, fact);
       instruction = `Topic covered. ${nextInstruction(state)}`;
     }
     replyToTool(callId, instruction);

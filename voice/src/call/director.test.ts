@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { canEnd, coverTopic, createDirectorState, hasSpeechWords, nextTopic, recordUnclearAnswer, REFUSALS } from "./director.js";
+import { buildClosingSentence, confirmedDetail, topicExchange, canEnd, coverTopic, createDirectorState, hasSpeechWords, nextTopic, recordUnclearAnswer, REFUSALS } from "./director.js";
 import { spokenMedicationName } from "./instructions.js";
 
 const initial = createDirectorState(["Amlodipine", "Metformin"]);
@@ -58,4 +58,30 @@ test("counts distinct unclear answers and covers the topic after the second", ()
   expect(closed.result).toBe("covered-unclear");
   expect(closed.state.remaining.map(({ id }) => id)).not.toContain(topic);
   expect(closed.state.attempts.get(topic)).toMatchObject({ unclear: 2 });
+});
+
+test("a follow-up on volunteered back pain covers problems only after an elder answer in this call", () => {
+  const at = "2026-11-28T09:00:00+07:00";
+  const turns = [
+    { itemId: "q1", speaker: "ai", text: "วันนี้รู้สึกอย่างไรบ้างคะ", at },
+    { itemId: "a1", speaker: "elder", text: "ปวดหลังด้านล่างค่ะ", at },
+    { itemId: "q2", speaker: "ai", text: "ปวดหลังด้านล่างใช่ไหมคะ", at },
+    { itemId: "a2", speaker: "elder", text: "ใช่ค่ะ", at },
+  ] as const;
+  expect(topicExchange("problems", turns.slice(0, 3))).toBeUndefined();
+  const exchange = topicExchange("problems", turns)!;
+  const fact = confirmedDetail("problems", exchange, "ปวดหลังด้านล่าง");
+  expect(fact).toBe("ปวดหลังด้านล่าง");
+  expect(confirmedDetail("problems", exchange, "ปวดหัว")).toBeUndefined();
+  expect(coverTopic(initial, "problems", fact).remaining.map(({ id }) => id)).not.toContain("problems");
+});
+
+test("builds the exact recap from recorded facts and leaves unclear or unasked medicines out", () => {
+  const medicine = coverTopic(initial, "medication:Amlodipine", "not_taken");
+  const problem = coverTopic(medicine, "problems", "ปวดหลังด้านล่าง");
+  const state = coverTopic(problem, "appointments", "มีนัดหมอวันจันทร์หน้า");
+  expect(buildClosingSentence(state)).toBe(
+    "ดิฉันจะบอกลูกๆ ว่า ยังไม่ได้ทานยาความดัน และ ปวดหลังด้านล่าง และ มีนัดหมอวันจันทร์หน้านะคะ ขอบคุณค่ะ สวัสดีค่ะ",
+  );
+  expect(buildClosingSentence(initial)).toBe("ขอบคุณที่คุยกันนะคะ สวัสดีค่ะ");
 });
