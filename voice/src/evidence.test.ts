@@ -29,7 +29,7 @@ test("rejects empty, invented and assistant-only quotes", () => {
   }, transcript);
 
   expect(checked.medication[0]).toMatchObject({ status: "unclear", evidence: null });
-  expect(checked.mood).toEqual({ ...original.mood, evidence: null });
+  expect(checked.mood).toEqual({ ...original.mood, score: null, evidence: null });
   expect(checked.issues).toEqual([]);
   expect(checked.appointments).toEqual([appointment]);
 });

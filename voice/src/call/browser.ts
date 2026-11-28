@@ -1,4 +1,6 @@
 import type { CallExtraction, TranscriptTurn } from "@care/shared";
+import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
+import { attachDirector } from "./browser-director.js";
 import { collectTranscript, type TimedTranscriptEvent, type TranscriptEvent } from "./transcript.js";
 
 const startButton = document.querySelector<HTMLButtonElement>("#start")!;
@@ -9,7 +11,7 @@ const liveTranscript = document.querySelector("#transcript")!;
 const resultPanel = document.querySelector<HTMLElement>("#result")!;
 const debug = new URLSearchParams(window.location.search).get("debug") === "1";
 
-type Session = { value: string; callId: string; elderId: string };
+type Session = { value: string; callId: string; elderId: string; expectedMedications: string[]; instructions: string };
 type PendingCall = { callId: string; elderId: string; startedAt: string; transcript: TranscriptTurn[] };
 type Call = {
   session: Session;
@@ -18,15 +20,8 @@ type Call = {
   peer: RTCPeerConnection;
   events: TimedTranscriptEvent[];
   timeout?: ReturnType<typeof setTimeout>;
+  stopDirector?: () => void;
 };
-
-type RealtimeEvent = TranscriptEvent |
-  { type: "response.done"; response: {
-    id?: string; status?: string; output?: { type: string; name?: string }[];
-  } } |
-  { type: "input_audio_buffer.speech_started" } |
-  { type: "output_audio_buffer.stopped" | "output_audio_buffer.started" | "output_audio_buffer.cleared"; response_id: string } |
-  { type: "error"; error: { message: string } };
 
 let active: Call | undefined;
 let pending: PendingCall | undefined;
@@ -76,6 +71,7 @@ async function saveCall(call: PendingCall) {
 }
 
 function closeCall(call: Call) {
+  call.stopDirector?.();
   clearTimeout(call.timeout);
   for (const track of call.microphone.getTracks()) track.stop();
   call.peer.close();
@@ -84,6 +80,7 @@ function closeCall(call: Call) {
 
 async function endCall(call: Call, drainTranscript = true) {
   if (active !== call) return;
+  call.stopDirector?.();
   active = undefined;
   hangupButton.disabled = true;
   status.textContent = "Finishing the check-in…";
@@ -131,12 +128,14 @@ async function startCall() {
     for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
 
     const channel = peer.createDataChannel("oai-events");
-    let playingResponseId: string | undefined;
-    let closingResponseId: string | undefined;
-    const clearedResponses = new Set<string>();
+    const director = attachDirector(channel, session, () => void endCall(current), (decision, detail) => {
+      if (debug) console.debug("Call director", decision, detail);
+    });
+    current.stopDirector = director.stop;
     channel.onmessage = ({ data }) => {
-      const event: RealtimeEvent = JSON.parse(data);
+      const event: RealtimeServerEvent = JSON.parse(data);
       if (debug) console.debug("Realtime event", event.type);
+      director.observe(event);
       switch (event.type) {
         case "conversation.item.added":
         case "conversation.item.created":
@@ -144,35 +143,11 @@ async function startCall() {
         case "response.output_audio_transcript.done":
         case "conversation.item.truncated":
         case "conversation.item.deleted":
-          current.events.push({ event, receivedAt: new Date().toISOString() });
+          current.events.push({ event: event as TranscriptEvent, receivedAt: new Date().toISOString() });
           renderList(liveTranscript, collectTranscript(current.events).map(
             ({ speaker, text }) => `${speaker === "ai" ? "AI" : "Elder"}: ${text}`,
           ), "Waiting for speech…");
           break;
-        case "output_audio_buffer.started":
-          playingResponseId = event.response_id;
-          break;
-        case "output_audio_buffer.stopped":
-          if (playingResponseId === event.response_id) playingResponseId = undefined;
-          if (closingResponseId && !playingResponseId) void endCall(current);
-          break;
-        case "input_audio_buffer.speech_started":
-          closingResponseId = undefined;
-          break;
-        case "output_audio_buffer.cleared":
-          clearedResponses.add(event.response_id);
-          if (closingResponseId === event.response_id) closingResponseId = undefined;
-          if (playingResponseId === event.response_id) playingResponseId = undefined;
-          break;
-        case "response.done": {
-          const { id, status: responseStatus, output } = event.response;
-          if (id && responseStatus === "completed" && !clearedResponses.has(id) &&
-              output?.some(({ type, name }) => type === "function_call" && name === "end_check_in")) {
-            closingResponseId = id;
-            if (!playingResponseId) void endCall(current);
-          }
-          break;
-        }
         case "error":
           status.textContent = event.error.message;
           console.error("Realtime error", event.error.message);

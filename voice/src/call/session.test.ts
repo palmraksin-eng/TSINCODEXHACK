@@ -39,6 +39,24 @@ test("configures Thai transcription and passes the exact caller greeting to Real
     interrupt_response: true,
     create_response: true,
   });
+  expect(session.audio.input.noise_reduction).toEqual({ type: "near_field" });
+  expect(session.max_output_tokens).toBe(150);
+  expect(session.tools).toEqual([
+    expect.objectContaining({
+      name: "topic_done",
+      parameters: expect.objectContaining({
+        properties: { topic: { type: "string", enum: expect.arrayContaining(["feeling", "medication:Amlodipine"]) } },
+        required: ["topic"],
+      }),
+    }),
+    expect.objectContaining({
+      name: "end_check_in",
+      parameters: expect.objectContaining({
+        properties: { reason: { type: "string", enum: ["completed", "declined", "emergency"] } },
+        required: ["reason"],
+      }),
+    }),
+  ]);
 });
 
 test("uses environment overrides and omits the context prompt for unsupported models", async () => {

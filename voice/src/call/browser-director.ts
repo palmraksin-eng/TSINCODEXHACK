@@ -1,0 +1,227 @@
+import type { RealtimeClientEvent, RealtimeServerEvent, RealtimeConversationItemFunctionCall } from "openai/resources/realtime/realtime";
+import { canEnd, coverTopic, createDirectorState, MAX_REBOUNDS, nextInstruction, nextRebound, type ReboundTiming } from "./director.js";
+
+type DirectorSession = { expectedMedications: string[]; instructions: string };
+type PendingDecline = { callId: string; itemId: string; until: number };
+
+export function attachDirector(
+  channel: RTCDataChannel,
+  session: DirectorSession,
+  endCall: () => void,
+  log: (decision: string, detail?: unknown) => void,
+) {
+  let state = createDirectorState(session.expectedMedications);
+  let timing: ReboundTiming = {};
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
+  let speaking = false;
+  let generating: string | undefined;
+  let mostRecentResponse: string | undefined;
+  let playing: string | undefined;
+  let closing = false;
+  let queuedInstruction: string | undefined;
+  let waitingForDecline: PendingDecline | undefined;
+  let lastElderItem: string | undefined;
+  let lastElderText = "";
+
+  const cleared = new Set<string>();
+  const questions = new Set<string>();
+  const normalResponses = new Set<string>();
+  const answeredTools = new Set<string>();
+
+  function send(event: RealtimeClientEvent) {
+    if (!stopped && channel.readyState === "open") channel.send(JSON.stringify(event));
+  }
+
+  function respond(instruction: string, rebound = false) {
+    log(rebound ? "rebound sent" : "response requested", instruction);
+    send({
+      type: "response.create",
+      response: {
+        instructions: `${session.instructions}\nFor this response, do not repeat a greeting that has already been delivered. ${instruction}`,
+        ...(rebound ? { metadata: { director_rebound: "1" } } : {}),
+      },
+    });
+  }
+
+  function replyToTool(callId: string, output: string) {
+    answeredTools.add(callId);
+    send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } });
+  }
+
+  function decideEnding(callId: string, reason: unknown) {
+    const allowed = canEnd(state, reason, lastElderText);
+    log(allowed ? "ending allowed" : "ending denied", reason);
+    if (allowed) {
+      replyToTool(callId, "Ending accepted.");
+      closing = true;
+    } else {
+      const instruction = `Not finished. ${nextInstruction(state)}`;
+      replyToTool(callId, instruction);
+      queuedInstruction = instruction;
+    }
+  }
+
+  function handleTool(item: RealtimeConversationItemFunctionCall) {
+    const callId = item.call_id;
+    if (!callId || answeredTools.has(callId) || waitingForDecline?.callId === callId) return;
+    let args: { topic?: unknown; reason?: unknown } | null = null;
+    try {
+      args = JSON.parse(item.arguments);
+    } catch {
+      // Missing or malformed arguments use the same guarded path as an unknown topic or reason.
+    }
+
+    if (item.name === "topic_done") {
+      const next = typeof args?.topic === "string" ? coverTopic(state, args.topic) : state;
+      const result = next === state ? "Topic unchanged." : "Topic covered.";
+      state = next;
+      log(result, { topic: args?.topic, remaining: state.remaining.map(({ id }) => id) });
+      queuedInstruction = nextInstruction(state);
+      replyToTool(callId, `${result} ${queuedInstruction}`);
+    } else if (item.name === "end_check_in") {
+      if (args?.reason === "declined" && lastElderItem && !lastElderText) {
+        waitingForDecline = { callId, itemId: lastElderItem, until: performance.now() + 1200 };
+        log("waiting for latest elder transcript");
+      } else {
+        decideEnding(callId, args?.reason);
+      }
+    }
+  }
+
+  function plan() {
+    clearTimeout(timer);
+    if (stopped || speaking || generating || channel.readyState !== "open") return;
+
+    const now = performance.now();
+    if (waitingForDecline) {
+      const { callId, itemId, until } = waitingForDecline;
+      if (lastElderItem === itemId && !lastElderText && now < until) {
+        timer = setTimeout(plan, until - now);
+        return;
+      }
+      waitingForDecline = undefined;
+      if (lastElderItem === itemId) decideEnding(callId, "declined");
+      else replyToTool(callId, "The elder continued speaking. Listen before requesting an ending.");
+    }
+
+    if (playing) return;
+    if (closing) {
+      stop();
+      endCall();
+      return;
+    }
+    if (queuedInstruction) {
+      const instruction = queuedInstruction;
+      queuedInstruction = undefined;
+      respond(instruction);
+      return;
+    }
+
+    const rebound = nextRebound(state, timing);
+    if (!rebound) {
+      if (state.rebounds >= MAX_REBOUNDS) log("rebound cap reached");
+      return;
+    }
+    if (now < rebound.at) {
+      timer = setTimeout(plan, rebound.at - now);
+      return;
+    }
+
+    state = { ...state, rebounds: state.rebounds + 1 };
+    if (rebound.kind === "silent") timing.questionFinishedAt = now;
+    else if (rebound.kind === "interrupted") timing.interruptedAt = now;
+    else timing.speechStoppedAt = now;
+    log("rebound decision", { kind: rebound.kind, count: state.rebounds });
+    respond(rebound.instruction, true);
+    plan();
+  }
+
+  function observe(event: RealtimeServerEvent) {
+    if (stopped) return;
+    const now = performance.now();
+    switch (event.type) {
+      case "input_audio_buffer.speech_started":
+        speaking = true;
+        closing = false;
+        queuedInstruction = undefined;
+        timing.questionFinishedAt = undefined;
+        lastElderItem = event.item_id;
+        lastElderText = "";
+        break;
+      case "input_audio_buffer.speech_stopped":
+        speaking = false;
+        timing.speechStoppedAt = now;
+        if (lastElderItem !== event.item_id) {
+          lastElderItem = event.item_id;
+          lastElderText = "";
+        }
+        break;
+      case "conversation.item.input_audio_transcription.completed":
+        if (event.item_id === lastElderItem) lastElderText = event.transcript.trim();
+        break;
+      case "response.created":
+        mostRecentResponse = generating = event.response.id;
+        timing = { responseStartedAt: now };
+        queuedInstruction = undefined;
+        break;
+      case "response.done": {
+        const { id, status, output, metadata } = event.response;
+        if (id === generating) generating = undefined;
+        if (status === "cancelled" && id === mostRecentResponse) {
+          timing.interruptedAt = now;
+          closing = false;
+        }
+        if (status === "completed" && id && !cleared.has(id)) {
+          const spoken = output?.some((item) => item.type === "message" && item.role === "assistant" &&
+            item.content.some((content) => content.type === "output_audio"));
+          if (spoken && !metadata?.director_rebound) normalResponses.add(id);
+          for (const item of output ?? []) {
+            if (item.type === "function_call") handleTool(item);
+          }
+        }
+        break;
+      }
+      case "response.output_audio_transcript.done":
+        if (/[?？]|(?:ไหม|มั้ย|หรือยัง|อะไร|เมื่อไหร่|เมื่อไร|อย่างไร|ยังไง|เท่าไหร่|เท่าไร|กี่|ตรงไหน|ที่ไหน)(?:บ้าง)?(?:นะ)?(?:คะ|ค่ะ)?[.\s]*$/u.test(event.transcript.trim())) {
+          questions.add(event.response_id);
+        }
+        break;
+      case "output_audio_buffer.started":
+        playing = event.response_id;
+        break;
+      case "output_audio_buffer.stopped":
+        if (playing === event.response_id) playing = undefined;
+        if (normalResponses.delete(event.response_id) && state.rebounds > 0) {
+          state = { ...state, rebounds: 0 };
+          log("normal reply reset rebounds");
+        }
+        if (!speaking && event.response_id === mostRecentResponse && questions.has(event.response_id)) {
+          timing.questionFinishedAt = now;
+        }
+        questions.delete(event.response_id);
+        break;
+      case "output_audio_buffer.cleared":
+        cleared.add(event.response_id);
+        questions.delete(event.response_id);
+        normalResponses.delete(event.response_id);
+        if (playing === event.response_id) playing = undefined;
+        if (event.response_id === mostRecentResponse) {
+          closing = false;
+          timing.interruptedAt = now;
+          timing.questionFinishedAt = undefined;
+        }
+        break;
+      default:
+        return;
+    }
+    plan();
+  }
+
+  function stop() {
+    stopped = true;
+    clearTimeout(timer);
+  }
+
+  return { observe, stop };
+}

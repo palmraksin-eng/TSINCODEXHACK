@@ -34,6 +34,7 @@ export function guardEvidence(extraction: CallExtraction, transcript: Transcript
     const quote = normalize(evidence ?? "");
     return quote.length > 0 && evidenceLines.some((line) => line.includes(quote));
   };
+  const hasMoodEvidence = hasEvidence(extraction.mood.evidence);
 
   return {
     ...extraction,
@@ -42,7 +43,8 @@ export function guardEvidence(extraction: CallExtraction, transcript: Transcript
     ),
     mood: {
       ...extraction.mood,
-      evidence: hasEvidence(extraction.mood.evidence) ? extraction.mood.evidence : null,
+      score: hasMoodEvidence ? extraction.mood.score : null,
+      evidence: hasMoodEvidence ? extraction.mood.evidence : null,
     },
     issues: extraction.issues.filter(({ evidence }) => hasEvidence(evidence)),
     appointments: extraction.appointments.filter(({ evidence }) => hasEvidence(evidence)),

@@ -17,6 +17,7 @@ Include each expected medication, using the supplied name. Include other medicat
 Prefer an exact quote of the caller's confirmation question when the elder affirms it in the immediately following turn. If the elder corrects it, use her corrected words or a later restatement she affirms.
 Otherwise quote the elder's words exactly from one turn. Preserve the original language.
 Rate how the elder sounds in their own words on a 1 to 5 scale with a short reason. This is not a diagnosis. Use null if the score or evidence is unclear.
+Score mood only from what she says about how she feels. Willingness to talk, such as "สะดวก" or "ได้", is not mood evidence.
 Resolve dates relative to the supplied local call date when clear. Otherwise set dateIso to null and preserve the elder's wording in whenText.
 Write the summary in two or three plain English sentences for the family. Also write reasons in English. The transcript may mix Thai and English.
 Report only what was actually said. Do not guess what a short or unclear answer means.
