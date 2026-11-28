@@ -79,10 +79,10 @@ test("queues one reply during AI audio without interrupting playback", () => {
   call.stop();
 });
 
-test("replies after two seconds if the transcript is late and does not reply twice", async () => {
+test("replies after 1.2 seconds if the transcript is late and does not reply twice", async () => {
   const call = mockDirector();
   call.receive({ type: "input_audio_buffer.speech_stopped", item_id: "elder" });
-  await vi.advanceTimersByTimeAsync(1999);
+  await vi.advanceTimersByTimeAsync(1199);
   expect(call.sent()).toHaveLength(0);
   await vi.advanceTimersByTimeAsync(1);
   expect(call.sent()).toHaveLength(1);
@@ -109,7 +109,7 @@ test("rejects a decline after an affirmative reply and requests the next questio
     { type: "conversation.item.create", item: {
       type: "function_call_output", call_id: "tool", output: expect.stringContaining("Not finished."),
     } },
-    { type: "response.create", response: { instructions: expect.stringContaining("Ask one short question about feeling") } },
+    { type: "response.create", response: { instructions: expect.stringContaining("Ask how she feels today") } },
   ]);
   stop();
 });
@@ -124,7 +124,7 @@ test("acknowledges covered topics with the next topic and waits for closing audi
     ] },
   });
   expect(sent()[0].item).toEqual({
-    type: "function_call_output", call_id: "topic", output: expect.stringContaining("medication:Amlodipine"),
+    type: "function_call_output", call_id: "topic", output: expect.stringContaining("Move naturally to her ยาความดัน"),
   });
   receive({ type: "response.created", response: { id: "closing" } });
   receive({ type: "output_audio_buffer.started", response_id: "closing" });
@@ -165,8 +165,8 @@ test("moves on after two unclear topic_done answers without a separate permissio
   receive({ type: "output_audio_buffer.stopped", response_id: "retry-question" });
   hear(call, "second-answer", "จำไม่ได้ค่ะ");
   unclear("second-unclear");
-  expect(sent().at(-2).item.output).toContain("covered as unclear after two answers");
-  expect(sent().at(-1).response.instructions).toContain("Ask one short question about feeling");
+  expect(sent().at(-2).item.output).toContain("still unclear after two tries");
+  expect(sent().at(-1).response.instructions).toContain("Ask how she feels today");
   stop();
 });
 
@@ -292,4 +292,16 @@ test("successful retry waits for its audio to finish and ignores elder filler", 
   expect(call.end).not.toHaveBeenCalled();
   call.receive({ type: "output_audio_buffer.stopped", response_id: "retry" });
   expect(call.end).toHaveBeenCalledExactlyOnceWith("recap finished");
+});
+
+test("does not send the silence guard within six seconds of greeting playback", async () => {
+  const call = mockDirector();
+  playGreeting(call);
+  await vi.advanceTimersByTimeAsync(11000);
+  call.receive({ type: "output_audio_buffer.stopped", response_id: "greeting" });
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(call.sent()).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(6000);
+  expect(call.sent().at(-1).response.metadata).toEqual({ director_rebound: "1" });
+  call.stop();
 });

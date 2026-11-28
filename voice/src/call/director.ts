@@ -6,7 +6,7 @@ export const SILENCE_INTERVAL_MS = 12000;
 export const CALL_END_REASONS = ["recap finished", "recap timeout", "declined", "emergency", "4-minute limit", "user hung up", "channel closed"] as const;
 export type CallEndReason = typeof CALL_END_REASONS[number];
 
-type Topic = { id: string; hint: string };
+type Topic = { id: string; hint: string; transition: string };
 type GreetingPhase = "pending" | "playing" | "played";
 type TopicAttempts = { unclear: number; lastUnclearItem: string };
 export type DirectorState = {
@@ -20,13 +20,14 @@ export type DirectorState = {
 export function createDirectorState(medications: readonly string[]): DirectorState {
   return {
     remaining: [
-      { id: "feeling", hint: "วันนี้รู้สึกอย่างไรบ้างคะ" },
+      { id: "feeling", hint: "วันนี้รู้สึกอย่างไรบ้างคะ", transition: "Ask how she feels today." },
       ...[...new Set(medications)].map((name) => ({
         id: `medication:${name}`,
         hint: `ทาน${spokenMedicationName(name)}แล้วหรือยังคะ`,
+        transition: `Move naturally to her ${spokenMedicationName(name)}. Ask if she has taken it yet.`,
       })),
-      { id: "problems", hint: "มีอะไรไม่สบายตัวไหมคะ" },
-      { id: "appointments", hint: "มีนัดหมอเร็วๆ นี้ไหมคะ" },
+      { id: "problems", hint: "มีอะไรไม่สบายตัวไหมคะ", transition: "Ask whether anything has been bothering her." },
+      { id: "appointments", hint: "มีนัดหมอเร็วๆ นี้ไหมคะ", transition: "Ask whether she has any upcoming appointments." },
     ],
     rebounds: 0,
     greeting: "pending",
@@ -112,7 +113,7 @@ export function hasSpeechWords(transcript: string): boolean {
 export function nextInstruction(state: DirectorState): string {
   const topic = nextTopic(state);
   return topic
-    ? `Ask one short question about ${topic.id}. If this is the first question, ask neutrally: "${topic.hint}"`
+    ? `${topic.transition} If this is the first question, ask neutrally: "${topic.hint}"`
     : "All topics are covered. The app will handle the closing.";
 }
 

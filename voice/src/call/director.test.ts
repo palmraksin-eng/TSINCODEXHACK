@@ -12,6 +12,7 @@ test("tracks each topic independently and gives a Thai hint for the next one", (
   expect(nextTopic(started)).toEqual({
     id: "medication:Amlodipine",
     hint: "ทานยาความดันแล้วหรือยังคะ",
+    transition: "Move naturally to her ยาความดัน. Ask if she has taken it yet.",
   });
   expect(coverTopic(started, "invented")).toBe(started);
   expect(coverTopic(started, "feeling")).toBe(started);
@@ -43,7 +44,7 @@ test("counts Thai or Latin letters without counting numbers, marks or punctuatio
 
 test("uses everyday Thai medicine names with a fallback for other medicines", () => {
   expect(spokenMedicationName("Amlodipine")).toBe("ยาความดัน");
-  expect(spokenMedicationName("Metformin")).toBe("ยาเบาหวาน");
+  expect(spokenMedicationName("Metformin")).toMatch(/^ยา(?:โรค)?เบาหวาน$/u);
   expect(spokenMedicationName("Vitamin D")).toBe("Vitamin D");
 });
 

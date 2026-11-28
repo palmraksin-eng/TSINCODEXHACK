@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { elder, siblings } from "@care/shared/fixtures";
 import { requireEnv } from "../env.js";
 import { buildInstructions } from "./instructions.js";
+import { readLastCallMemory } from "./memory.js";
 import { createDirectorState, END_REASONS } from "./director.js";
 
 const transcriptionPrompt = "Thai conversation with an elderly woman about her health, medicines (amlodipine, metformin), mood and hospital appointments. May include some English.";
@@ -14,7 +15,7 @@ export async function createBrowserSession() {
   const acceptsContext = /^(gpt-live-transcribe|gpt-transcribe|gpt-4o(-mini)?-transcribe)(-\d{4}-\d{2}-\d{2})?$/.test(model);
   const expectedMedications = elder.expectedMedications;
   const topics = createDirectorState(expectedMedications).remaining.map(({ id }) => id);
-  const instructions = buildInstructions(elder, siblings);
+  const instructions = buildInstructions(elder, siblings, await readLastCallMemory(elder.id));
   const secret = await client.realtime.clientSecrets.create({
     expires_after: { anchor: "created_at", seconds: 60 },
     session: {
@@ -35,7 +36,7 @@ export async function createBrowserSession() {
             create_response: false,
           },
         },
-        output: { voice: requireEnv("OPENAI_REALTIME_VOICE") },
+        output: { voice: requireEnv("OPENAI_REALTIME_VOICE"), speed: 1.05 },
       },
       tools: [{
         type: "function",

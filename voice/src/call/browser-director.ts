@@ -20,7 +20,7 @@ type ElderTurn = { order?: number; deadline?: number; transcript?: string; resol
 type PendingDecline = { callId: string; itemId: string; until: number };
 export type DirectorProgress = { next?: string; covered: string[]; closing: boolean };
 
-const TRANSCRIPT_WAIT_MS = 2000;
+const TRANSCRIPT_WAIT_MS = 1200;
 const RESPONSE_ACK_WAIT_MS = 2500;
 
 export function attachDirector(
@@ -191,7 +191,7 @@ export function attachDirector(
       }
       instruction = result === "retry"
         ? `One answer was unclear. Ask it once more in simpler words (${topic.hint}).`
-        : `Topic ${topic.id} is covered as unclear after two answers. Move on. ${nextInstruction(state)}`;
+        : `The answer is still unclear after two tries. Acknowledge it briefly and move on. ${nextInstruction(state)}`;
     } else {
       state = coverTopic(state, topic.id, typeof detail === "string" ? detail : "");
       instruction = `Topic covered. ${nextInstruction(state)}`;

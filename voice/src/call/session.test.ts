@@ -30,7 +30,7 @@ test("configures Thai transcription and leaves automatic replies disabled throug
   expect(session.instructions).toContain("ค่ะ for statements and คะ for questions");
   expect(session.instructions).toContain("After the first unclear answer, rephrase once.");
   expect(session.instructions).toContain("in this demo scenario her family will be alerted right away");
-  expect(session.instructions).toContain("Ask exactly one question per turn");
+  expect(session.instructions).toContain("at most one question in the same turn");
   expect(session.instructions).toContain("Do not restart your previous sentence.");
   expect(session.audio.input.turn_detection).toEqual({
     type: "semantic_vad",
@@ -39,6 +39,7 @@ test("configures Thai transcription and leaves automatic replies disabled throug
     create_response: false,
   });
   expect(session.audio.input.noise_reduction).toEqual({ type: "near_field" });
+  expect(session.audio.output.speed).toBe(1.05);
   expect(session.max_output_tokens).toBe(1500);
   expect(session.tools).toEqual([
     expect.objectContaining({

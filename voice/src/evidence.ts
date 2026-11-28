@@ -12,7 +12,7 @@ const affirmationWord = `(?:${AFFIRMATIONS.join("|")})(?:ค่ะ|คะ|คร
 const affirmationStart = new RegExp(`^${affirmationWord}(?=$|[\\s.!?,…])`, "u");
 const affirmationOnly = new RegExp(`^${affirmationWord}(?:[\\s.!?,…]+${affirmationWord})*[\\s.!?,…]*$`, "u");
 const correction = /\b(?:no|not|but|actually|wrong)\b|ไม่ใช่|ไม่ถูก|ไม่ได้|แต่/u;
-const confirmationQuestion = /(?:ใช่(?:ไหม|มั้ย)|ถูก(?:ไหม|มั้ย)|หรือเปล่า)(?:ค่ะ|คะ|ครับ)?[\s.!?…]*$|(?:\b(?:is that (?:right|correct)|did i get that right)|,\s*(?:right|correct))\s*\?$/u;
+const confirmationQuestion = /(?:ใช่(?:ไหม|มั้ย)|ถูก(?:ไหม|มั้ย)|หรือเปล่า|เหรอ)(?:ค่ะ|คะ|ครับ)?[\s.!?…]*$|(?:\b(?:is that (?:right|correct)|did i get that right)|,\s*(?:right|correct))\s*\?$/u;
 
 export function isAffirmation(text: string): boolean {
   const normalized = normalize(text);
