@@ -9,7 +9,7 @@ function Landing() {
   const { language, toggle } = useLanguage();
   const th = language === "th";
   return <main className="landing">
-    <div className="landing-brand">DOO <span>ดูแล</span></div>
+    <div className="landing-brand">DOO <span>{th ? "ดูแล" : "Care"}</span></div>
     <button className="outline language-switch" onClick={toggle}>{th ? "English" : "ภาษาไทย"}</button>
     <p className="eyebrow">{th ? "ดูแลร่วมกัน อุ่นใจทุกวัน" : "A LITTLE CARE, SHARED"}</p>
     <h1>{th ? <>ครอบครัวเดียวกัน<br/><em>ช่วยกันดูแล ไม่ให้ใครแบกภาระคนเดียว</em></> : <>One family.<br/><em>One less person carrying it all.</em></>}</h1>
@@ -22,7 +22,7 @@ function Landing() {
 
 function PhoneDemo() {
   const { language, toggle, t } = useLanguage();
-  return <main className="landing"><div className="landing-brand">DOO <span>ดูแล</span></div><button className="outline language-switch" onClick={toggle}>{t("language")}</button><h1>{t("phoneTitle")}</h1><p>{t("phoneDescription")}</p><a className="outline large-button" href="/care">{t("phoneBack")}</a></main>;
+  return <main className="landing"><div className="landing-brand">DOO <span>{language === "th" ? "ดูแล" : "Care"}</span></div><button className="outline language-switch" onClick={toggle}>{t("language")}</button><h1>{t("phoneTitle")}</h1><p>{t("phoneDescription")}</p><a className="outline large-button" href="/care">{t("phoneBack")}</a></main>;
 }
 
 function App() {

@@ -10,6 +10,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from backend.care_plan import todays_plan as build_todays_plan
+from backend.config import triage_tier
 from backend.db import connect, json_load
 from backend.signals import elder_signals
 
@@ -26,7 +28,8 @@ def _medication_summary(db: Any, row: Any) -> dict[str, Any]:
         counts = db.execute("""SELECT COUNT(*) scheduled,SUM(CASE WHEN status='taken' THEN 1 ELSE 0 END) taken
           FROM dose_events WHERE medication_id=? AND scheduled_at>=?""", (row["id"], since)).fetchone()
         stats[f"adherence_{days}d"] = round(100 * (counts["taken"] or 0) / max(counts["scheduled"], 1))
-    return {"name": row["name"], "dose_text": row["dose_text"], "pills_remaining": row["pills_remaining"],
+    return {"id": row["id"], "name": row["name"], "dose_text": row["dose_text"], "times": times,
+            "pills_remaining": row["pills_remaining"],
             "refill_days_remaining": round(row["pills_remaining"] / max(len(times), 1)), **stats}
 
 
@@ -45,6 +48,10 @@ class ConsentUpdate(BaseModel):
 
 class DoseEventUpdate(BaseModel):
     status: Literal["taken", "missed", "unknown"]
+
+
+class ContactUpdate(BaseModel):
+    contacted_today: bool
 
 
 def _family_contact(db: Any, elder_id: str, contact_id: str) -> Any:
@@ -78,14 +85,31 @@ def triage() -> list[dict[str, Any]]:
     try:
         rows = db.execute("SELECT * FROM elders WHERE opted_out=0").fetchall()
         result = []
+        today = date.today().isoformat()
         for elder in rows:
             signals = elder_signals(elder["id"], db)
+            contacted_today = db.execute(
+                "SELECT 1 FROM human_contacts WHERE elder_id=? AND substr(contacted_at,1,10)=? LIMIT 1",
+                (elder["id"], today),
+            ).fetchone() is not None
             result.append({
                 "elder": {"id": elder["id"], "name_th": elder["name_th"], "nickname_th": elder["nickname_th"],
                           "age": elder["age"], "province": elder["province"], "mode": elder["mode"]},
+                "contacted_today": contacted_today,
+                "tier": triage_tier(signals.score),
                 **signals.as_dict("caretaker"),
             })
         return sorted(result, key=lambda row: (-row["score"], row["elder"]["id"]))
+    finally:
+        db.close()
+
+
+@router.get("/todays-plan")
+def get_todays_plan() -> list[dict[str, Any]]:
+    """Return action-first cards using deterministic signal templates."""
+    db = connect()
+    try:
+        return build_todays_plan(db)
     finally:
         db.close()
 
@@ -144,7 +168,7 @@ def family_dashboard(elder_id: str, contact_id: str = Query(...)) -> dict[str, A
             for row in db.execute("SELECT * FROM medications WHERE elder_id=? AND active=1", (elder_id,)):
                 meds.append({**_medication_summary(db, row),
                              "events": [dict(event) for event in db.execute(
-                                 "SELECT scheduled_at,status FROM dose_events WHERE medication_id=? ORDER BY scheduled_at DESC LIMIT 14",
+                                 "SELECT scheduled_at,status FROM dose_events WHERE medication_id=? ORDER BY scheduled_at DESC LIMIT 120",
                                  (row["id"],))]})
             result["medications"] = meds
         if contact["mood_access"]:
@@ -261,15 +285,33 @@ def simulate_next_day(elder_id: str | None = None) -> dict[str, Any]:
 
 
 @router.post("/elders/{elder_id}/contacted")
-def mark_contacted(elder_id: str) -> dict[str, str]:
+def mark_contacted(elder_id: str) -> dict[str, str | bool]:
+    return set_contacted(elder_id, True)
+
+
+@router.put("/elders/{elder_id}/contacted")
+def update_contacted(elder_id: str, payload: ContactUpdate) -> dict[str, str | bool]:
+    return set_contacted(elder_id, payload.contacted_today)
+
+
+def set_contacted(elder_id: str, contacted_today: bool) -> dict[str, str | bool]:
     db = connect()
     try:
         if not db.execute("SELECT 1 FROM elders WHERE id=?", (elder_id,)).fetchone():
             raise HTTPException(404, "Elder not found")
-        stamp = datetime.now(timezone.utc).isoformat()
-        db.execute("INSERT INTO human_contacts VALUES(?,?,?,?)", (uuid.uuid4().hex, elder_id, stamp, None))
+        today = date.today().isoformat()
+        if contacted_today:
+            exists = db.execute(
+                "SELECT 1 FROM human_contacts WHERE elder_id=? AND substr(contacted_at,1,10)=? LIMIT 1",
+                (elder_id, today),
+            ).fetchone()
+            if exists is None:
+                stamp = datetime.now(timezone.utc).isoformat()
+                db.execute("INSERT INTO human_contacts VALUES(?,?,?,?)", (uuid.uuid4().hex, elder_id, stamp, None))
+        else:
+            db.execute("DELETE FROM human_contacts WHERE elder_id=? AND substr(contacted_at,1,10)=?", (elder_id, today))
         db.commit()
-        return {"status": "recorded", "contacted_at": stamp}
+        return {"status": "recorded" if contacted_today else "cleared", "contacted_today": contacted_today}
     finally:
         db.close()
 
