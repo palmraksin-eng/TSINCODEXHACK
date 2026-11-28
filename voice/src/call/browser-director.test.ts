@@ -20,10 +20,10 @@ function mockDirector() {
     () => transcript,
   );
   return {
-    exchange: (question: string, answer: string) => {
+    exchange: (question: string, answer?: string) => {
       const at = "2026-11-28T09:00:00+07:00";
       transcript.push({ itemId: `item-${transcript.length}`, speaker: "ai", text: question, at });
-      transcript.push({ itemId: `item-${transcript.length}`, speaker: "elder", text: answer, at });
+      if (answer) transcript.push({ itemId: `item-${transcript.length}`, speaker: "elder", text: answer, at });
     },
     receive: (event: { type: string; [key: string]: unknown }) => director.observe(event as unknown as RealtimeServerEvent),
     sent: () => send.mock.calls.map(([event]) => JSON.parse(event)),
@@ -335,4 +335,33 @@ test("rejects an unasked medicine and cannot close on memory facts", () => {
   expect(sent().some(({ response }) => response?.metadata?.director_closing)).toBe(false);
   expect(end).not.toHaveBeenCalled();
   stop();
+});
+
+test("accepts topic_done when the question is present and the elder transcript is late", async () => {
+  const call = mockDirector();
+  call.exchange("ทานยาความดันแล้วหรือยังคะ");
+  call.receive({ type: "input_audio_buffer.speech_stopped", item_id: "late-elder" });
+  await vi.advanceTimersByTimeAsync(1200);
+  call.receive({ type: "response.created", response: { id: "early-tool" } });
+  call.receive({ type: "response.done", response: { id: "early-tool", status: "completed", output: [
+    { type: "function_call", call_id: "topic", name: "topic_done",
+      arguments: '{"topic":"medication:Amlodipine","outcome":"confirmed","detail":"ทานแล้ว"}' },
+  ] } });
+  expect(call.sent().find(({ item }) => item?.call_id === "topic").item.output).toContain("Topic covered");
+  call.stop();
+});
+
+test("rejects a memory-only question once and accepts the second report without a recap fact", () => {
+  const call = mockDirector();
+  call.exchange("เมื่อวานทานยาความดันแล้วใช่ไหมคะ", "ใช่ค่ะ");
+  for (const id of ["first", "second"]) {
+    call.receive({ type: "response.created", response: { id } });
+    call.receive({ type: "response.done", response: { id, status: "completed", output: [
+      { type: "function_call", call_id: id, name: "topic_done",
+        arguments: '{"topic":"medication:Amlodipine","outcome":"confirmed","detail":"ทานแล้ว"}' },
+    ] } });
+  }
+  expect(call.sent().find(({ item }) => item?.call_id === "first").item.output).toContain("ทานยาความดันแล้วหรือยังคะ");
+  expect(call.sent().find(({ item }) => item?.call_id === "second").item.output).toContain("without a confirmed fact");
+  call.stop();
 });

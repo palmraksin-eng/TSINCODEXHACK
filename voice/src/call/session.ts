@@ -37,7 +37,7 @@ export async function createBrowserSession(fresh = false) {
             create_response: false,
           },
         },
-        output: { voice: requireEnv("OPENAI_REALTIME_VOICE"), speed: 1.05 },
+        output: { voice: requireEnv("OPENAI_REALTIME_VOICE") },
       },
       tools: [{
         type: "function",

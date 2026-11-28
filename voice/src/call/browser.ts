@@ -153,10 +153,12 @@ async function startCall() {
       const event: RealtimeServerEvent = JSON.parse(data);
       diagnostics.observe(event);
       if (debug) console.debug("Realtime event", event.type);
-      director.observe(event);
       if (event.type === "conversation.item.input_audio_transcription.completed" &&
           (!hasSpeechWords(event.transcript) ||
-           (director.progress().closing && /^(?:ฮิฮิ|เอ่อ)[\s\p{P}]*$/u.test(event.transcript.trim())))) return;
+           (director.progress().closing && /^(?:ฮิฮิ|เอ่อ)[\s\p{P}]*$/u.test(event.transcript.trim())))) {
+        director.observe(event);
+        return;
+      }
       switch (event.type) {
         case "conversation.item.added":
         case "conversation.item.created":
@@ -174,6 +176,7 @@ async function startCall() {
           console.error("Realtime error", event.error.message);
           break;
       }
+      director.observe(event);
     };
     const connectionTimeout = setTimeout(() => {
       if (active !== current) return;

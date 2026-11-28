@@ -26,12 +26,12 @@ test("configures Thai transcription and leaves automatic replies disabled throug
     language: "th",
     prompt: "Thai conversation with an elderly woman about her health, medicines (amlodipine, metformin), mood and hospital appointments. May include some English.",
   });
-  expect(session.instructions).toContain("For all later turns, skip greetings and introductions.");
+  expect(session.instructions).toContain("Do not greet or introduce yourself again.");
   expect(session.instructions).toContain("ค่ะ for statements and คะ for questions");
-  expect(session.instructions).toContain("After the first unclear answer, rephrase once.");
+  expect(session.instructions).toContain("Ask once more in simpler words");
   expect(session.instructions).toContain("in this demo scenario her family will be alerted right away");
-  expect(session.instructions).toContain("at most one question in the same turn");
-  expect(session.instructions).toContain("Do not restart your previous sentence.");
+  expect(session.instructions).toContain("ask at most one question, and wait");
+  expect(session.instructions).toContain("A confirmation counts as the one question.");
   expect(session.audio.input.turn_detection).toEqual({
     type: "semantic_vad",
     eagerness: "low",
@@ -39,7 +39,7 @@ test("configures Thai transcription and leaves automatic replies disabled throug
     create_response: false,
   });
   expect(session.audio.input.noise_reduction).toEqual({ type: "near_field" });
-  expect(session.audio.output.speed).toBe(1.05);
+  expect(session.audio.output).toEqual({ voice: "synthetic-voice" });
   expect(session.max_output_tokens).toBe(1500);
   expect(session.tools).toEqual([
     expect.objectContaining({

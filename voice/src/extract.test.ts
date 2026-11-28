@@ -37,6 +37,9 @@ test("extracts a validated reply with the configured model and context", async (
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ model: "mock-model" }));
   expect(send.mock.calls[0][0].instructions).toContain("Do not guess what a short or unclear answer means.");
   expect(send.mock.calls[0][0].instructions).toContain("Medication was not discussed.");
+  for (const name of ["ยาโรคเบาหวาน", "ยารักษาเบาหวาน", "ยาคุมน้ำตาล"]) {
+    expect(send.mock.calls[0][0].instructions).toContain(name);
+  }
   expect(send.mock.calls[0][0].instructions).toContain(
     "Prefer an exact quote of the caller's confirmation question when the elder affirms it in the immediately following turn.",
   );

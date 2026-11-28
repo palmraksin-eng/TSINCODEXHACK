@@ -9,12 +9,10 @@ export const CALL_END_REASONS = ["recap finished", "recap timeout", "declined", 
 export type CallEndReason = typeof CALL_END_REASONS[number];
 
 type Topic = { id: string; hint: string; transition: string };
-type GreetingPhase = "pending" | "playing" | "played";
 type TopicAttempts = { unclear: number; lastUnclearItem: string };
 export type DirectorState = {
   remaining: readonly Topic[];
   rebounds: number;
-  greeting: GreetingPhase;
   attempts: ReadonlyMap<string, TopicAttempts>;
   confirmed: ReadonlyMap<string, string>;
 };
@@ -32,19 +30,9 @@ export function createDirectorState(medications: readonly string[]): DirectorSta
       { id: "appointments", hint: "มีนัดหมอเร็วๆ นี้ไหมคะ", transition: "Ask whether she has any upcoming appointments." },
     ],
     rebounds: 0,
-    greeting: "pending",
     attempts: new Map(),
     confirmed: new Map(),
   };
-}
-
-export function advanceGreeting(state: DirectorState, event: "start" | "played"): DirectorState {
-  const transition = {
-    start: ["pending", "playing"],
-    played: ["playing", "played"],
-  } as const;
-  const [from, to] = transition[event];
-  return state.greeting === from ? { ...state, greeting: to } : state;
 }
 
 export function nextTopic(state: DirectorState): Topic | undefined {
@@ -71,18 +59,26 @@ function medicineNames(name: string): readonly string[] {
   return [name, spokenMedicationName(name), ...(name.toLowerCase() === "metformin" ? METFORMIN_ALIASES : [])];
 }
 
-export function topicExchange(topicId: string, transcript: readonly TranscriptTurn[]) {
+function topicQuestionMatcher(topicId: string) {
   const medicine = topicId.startsWith("medication:") ? topicId.slice("medication:".length) : "";
-  const names = medicine ? medicineNames(medicine) : [];
+  const names = medicine ? medicineNames(medicine).map((name) => name.toLowerCase()) : [];
+  return ({ speaker, text }: TranscriptTurn) => {
+    if (speaker !== "ai" || !questionEnding.test(text.trim())) return false;
+    if (/เมื่อวาน|ครั้งก่อน|yesterday|last time/iu.test(text) && !/วันนี้|today|ตอนนี้|now/iu.test(text)) return false;
+    return medicine ? names.some((name) => text.toLowerCase().includes(name)) : Boolean(topicWords[topicId]?.test(text));
+  };
+}
+
+export function hasAskedTopic(topicId: string, transcript: readonly TranscriptTurn[]): boolean {
+  return transcript.some(topicQuestionMatcher(topicId));
+}
+
+export function topicExchange(topicId: string, transcript: readonly TranscriptTurn[]) {
+  const matches = topicQuestionMatcher(topicId);
   for (let i = transcript.length - 2; i >= 0; i--) {
     const question = transcript[i];
     const answer = transcript[i + 1];
-    if (question.speaker !== "ai" || answer.speaker !== "elder" ||
-        !questionEnding.test(question.text.trim()) || !hasSpeechWords(answer.text)) continue;
-    const mentionsTopic = medicine
-      ? names.some((name) => question.text.toLowerCase().includes(name.toLowerCase()))
-      : topicWords[topicId]?.test(question.text);
-    if (mentionsTopic) return { question, answer };
+    if (matches(question) && answer.speaker === "elder" && hasSpeechWords(answer.text)) return { question, answer };
   }
   return undefined;
 }
