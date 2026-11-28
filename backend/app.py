@@ -13,7 +13,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="Doo API", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Doolae API", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
 app.include_router(calls_router, prefix=router.prefix)
 

@@ -1,0 +1,31 @@
+name: Demo checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: npm ci
+      - run: npm --prefix frontend ci
+      - run: python -m venv .venv
+      - run: .venv/bin/python -m pip install -r backend/requirements.txt
+      - run: make test-dashboard
+      - run: npm test --workspaces --if-present
+      - run: npm run typecheck --workspaces --if-present
+      - run: npm run build:web
+      - run: .venv/bin/python scripts/check_demo.py

@@ -1,74 +1,69 @@
-# Doo (ดู)
+# Doolae (ดูแล)
 
-Doo is a demo coordination layer for siblings and local care teams supporting an older parent who lives alone. Daily call summaries, medicine tracking, mood trends, and flags appear in one shared care view, so one sibling does not have to carry every update alone.
+[![Demo checks](https://github.com/palmraksin-eng/TSINCODEXHACK/actions/workflows/checks.yml/badge.svg)](https://github.com/palmraksin-eng/TSINCODEXHACK/actions/workflows/checks.yml)
 
-## Run the demo
+Doolae helps siblings and local caregivers coordinate care for a Thai elder who lives alone. A Thai-first AI check-in captures what the elder says about their day, medicines, symptoms, and appointments. The family dashboard shows updates the elder has consented to share, and the care team sees a prioritized follow-up queue.
 
-```bash
-make seed
-make dev
-```
+## Try the demo
 
-Open <http://127.0.0.1:3000>. The backend runs at <http://127.0.0.1:8000>. To add one deterministic day of activity, click **Simulate next day** or run:
-
-```bash
-make simulate-next-day
-```
-
-See [DEMO.md](DEMO.md) for a short walkthrough.
-
-## Run everything
-
-Install the API and speech-engine dependencies in `.venv` and install both npm projects if this is a fresh checkout.
+Use Node.js 22 LTS, Python 3.13, and Make. Run these commands from the repository root.
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install -r engine/requirements.txt fastapi uvicorn httpx
-npm install
+.venv/bin/python -m pip install -r backend/requirements.txt
+npm ci
 npm --prefix frontend ci
-```
-
-Copy `.env.example` to `.env` if needed, set the OpenAI voice settings, and set `WEB_BASE_URL=http://127.0.0.1:8000` for voice ingest.
-
-```bash
 make seed
 make dev
 ```
 
-In another terminal from the repo root, run `npm run dev:voice`. Open the [browser call](http://localhost:8081/call) and the [dashboard](http://127.0.0.1:3000). The Python API runs on port 8000.
+Open the [family dashboard](http://127.0.0.1:3000/family/somsri) or the [care team dashboard](http://127.0.0.1:3000/care). The seeded demo includes eight fictional elders and fourteen days of call history. It runs without an OpenAI key. The **Simulate next day** button adds one synthetic day. `make seed` resets the local database, including recorded demo calls.
 
-## What's here
+### Optional live browser check-in
 
-- Care dashboard: shared triage queue, calls, mood trend, medication adherence, refill reminders, and open flags.
-- Family dashboard: consent-filtered updates for each sibling, Thai-first call summaries, medication and mood views, flags, and a consent control panel.
-- Rules: deterministic priority reasons and low-mood plus missed-dose follow-up in `backend/signals.py`.
-- Demo records: eight synthetic elders, two caregivers, family contacts, and fourteen days of generated call history.
-- Seed reset: `make seed` recreates the demo database. `make simulate-next-day` adds one idempotent day's records.
+Copy `.env.example` to `.env` and set `OPENAI_API_KEY`. The example contains the model and voice settings used for the demo. With `make dev` running, start the voice server in a second terminal:
 
-## Organization
+```bash
+npm run dev:voice
+```
 
-See [OWNERS.md](OWNERS.md) for the small module map and Palm integration boundary. The main files are:
+Open the [browser check-in](http://localhost:8081/call) and play the elder using fictional details. When the call is saved, refresh the family dashboard to see the new summary, medicine calendar entries, and daily digest. If you run `make dev API_PORT=8002`, set `WEB_BASE_URL=http://127.0.0.1:8002` in `.env` before starting voice.
 
-| File | Purpose |
-|---|---|
-| `backend/signals.py` | One implementation of priority, family/caretaker wording, and configured phrase matching |
-| `backend/db.py` | SQLite schema and repeatable demo data |
-| `backend/api.py` | Dashboard endpoints and server-side consent projection |
-| `frontend/src/CareDashboard.tsx` | Care-team dashboard |
-| `frontend/src/FamilyDashboard.tsx` | Family dashboard and consent controls |
-| `scripts/seed.py` | Reset and seed command |
+See [DEMO.md](DEMO.md) for the walkthrough.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Thai browser check-in] --> B[Voice server validates structured extraction]
+  B --> C[FastAPI and SQLite]
+  C --> D[Care team queue and follow-ups]
+  C --> E[Consent-filtered family dashboard]
+```
+
+- [frontend/](frontend/) contains the Thai and English React dashboards.
+- [backend/](backend/) stores call records, enforces sharing choices, and applies deterministic triage rules.
+- [voice/](voice/) manages the Realtime conversation, transcript, and extraction. [shared/](shared/) defines the TypeScript call contract.
+- [engine/](engine/) contains the speech analysis prototype and the precomputed mood timeline used for seed data.
+
+## How we used Codex
+
+- The [extraction prompt](claude/prompts/03_extraction.md) produced a Zod-validated call extraction and a check that reported evidence appears in the transcript.
+- The [browser-call prompt](claude/prompts/04_browser_call.md) built the WebRTC check-in, transcript collector, and delivery to the dashboard API.
+- The [call director prompt](claude/prompts/08_call_director.md) guided topic tracking and controlled call endings. We refined the flow after Thai role-play calls.
+
+[AGENTS.md](AGENTS.md) records the team’s instructions for consent, synthetic data, and deterministic rules.
 
 ## Checks
 
 ```bash
-make test
-npm --prefix frontend run build
+make test-dashboard
+npm test --workspaces --if-present
+npm run typecheck --workspaces --if-present
+npm run build:web
+.venv/bin/python scripts/check_demo.py
 ```
 
-Family API access uses a demo contact selector because this prototype has no login. The backend still checks that contact's permissions on every family request. This demo identity mechanism must be replaced with authenticated identity before deployment. Only synthetic names and records are used.
+The integration check uses a temporary database and synthetic calls. The separate speech engine suite runs with `make test` after installing `engine/requirements.txt`.
 
-The configurable red-flag phrase list is in `backend/red_flag_terms.json`. It is intentionally empty until the project owner supplies the Thai-reviewed terms. The matching function is ready and tested with an injected sample phrase.
-
-## Visual direction
-
-Doo uses an original dark, metric-led layout with high-contrast cards and a bright green accent. The hierarchy takes inspiration from WHOOP's at-a-glance metrics and trend views, while the information design and copy are specific to family care coordination.
+The prototype uses a local contact selector for the family demo. Live browser calls send microphone audio to OpenAI and save a transcript locally. Caregiver messages and visit tasks are simulated, and the prototype does not place phone calls or send emergency alerts. Mood is shown as a trend for human follow-up.
