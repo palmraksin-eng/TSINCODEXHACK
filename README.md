@@ -12,6 +12,8 @@
 
 Doolae helps siblings and local caregivers coordinate care for a Thai elder who lives alone. A Thai-first AI check-in captures what the elder says about their day, medicines, symptoms, and appointments. The family dashboard shows updates the elder has consented to share, and the care team sees a prioritized follow-up queue.
 
+The planned service will place scheduled AI check-in calls directly to elders’ telephone numbers. Elders can answer on their usual phone without opening an app or a website. For the hackathon demo, a participant plays the elder in a browser-based call.
+
 ## Quick start
 
 Use Node.js 22 LTS, Python 3.13, and Make. Run these commands from a fresh checkout.
@@ -26,7 +28,7 @@ make seed
 make dev
 ```
 
-Open the care team dashboard at <http://127.0.0.1:3000/care> and the family view at <http://127.0.0.1:3000/family/somsri>. For the live browser call, run `npm run dev:voice` in a second terminal, then open <http://localhost:8081/call>.
+Open the care team dashboard at <http://127.0.0.1:3000/care> and the family view at <http://127.0.0.1:3000/family/somsri>. For the browser-based demo call, run `npm run dev:voice` in a second terminal, then open <http://localhost:8081/call>.
 
 The seeded demo includes eight fictional elders and fourteen days of call history. It runs without an OpenAI key. The **Simulate next day** button adds one synthetic day. `make seed` resets the local database, including recorded demo calls.
 
@@ -34,7 +36,7 @@ When the live call is saved, refresh the family dashboard to see the new summary
 
 See [DEMO.md](DEMO.md) for the walkthrough.
 
-## How it works
+## How the demo works
 
 ```mermaid
 flowchart LR
