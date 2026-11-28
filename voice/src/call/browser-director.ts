@@ -1,26 +1,28 @@
 import type { RealtimeClientEvent, RealtimeServerEvent, RealtimeConversationItemFunctionCall } from "openai/resources/realtime/realtime";
+import type { TranscriptTurn } from "@care/shared";
 import {
-  advanceGreeting,
   canEnd,
   closingInstruction,
+  confirmedDetail,
   coverTopic,
   createDirectorState,
+  hasAskedTopic,
   hasSpeechWords,
   nextInstruction,
   nextTopic,
   recordUnclearAnswer,
   silenceInstruction,
   SILENCE_INTERVAL_MS,
+  topicExchange,
   type CallEndReason,
 } from "./director.js";
 import { OPENING_GREETING } from "./instructions.js";
 
 type DirectorSession = { expectedMedications: string[]; instructions: string };
 type ElderTurn = { order?: number; deadline?: number; transcript?: string; resolved?: boolean };
-type PendingDecline = { callId: string; itemId: string; until: number };
 export type DirectorProgress = { next?: string; covered: string[]; closing: boolean };
 
-const TRANSCRIPT_WAIT_MS = 2000;
+const TRANSCRIPT_WAIT_MS = 1200;
 const RESPONSE_ACK_WAIT_MS = 2500;
 
 export function attachDirector(
@@ -28,6 +30,7 @@ export function attachDirector(
   session: DirectorSession,
   endCall: (reason: CallEndReason) => void,
   log: (decision: string, detail?: unknown) => void,
+  getTranscript: () => readonly TranscriptTurn[],
 ) {
   const initialState = createDirectorState(session.expectedMedications);
   let state = initialState;
@@ -43,22 +46,24 @@ export function attachDirector(
   let closing: "declined" | "emergency" | undefined;
   let recap: { attempt: "1" | "2"; responseId?: string; audioStarted?: boolean } | undefined;
   let queuedReply: string | undefined;
-  let waitingForDecline: PendingDecline | undefined;
+  let lastRejectedTopic: string | undefined;
+  let started = false;
   let lastElderItem: string | undefined;
   let turnOrder = 0;
 
   const elderTurns = new Map<string, ElderTurn>();
   const cleared = new Set<string>();
   const answeredTools = new Set<string>();
+  const reportedFacts = new Map<string, unknown>();
 
   function send(event: RealtimeClientEvent) {
     if (!stopped && channel.readyState === "open") channel.send(JSON.stringify(event));
   }
 
   function start() {
-    if (stopped || state.greeting !== "pending" || channel.readyState !== "open") return;
+    if (stopped || started || channel.readyState !== "open") return;
     const now = performance.now();
-    state = advanceGreeting(state, "start");
+    started = true;
     lastActivityAt = now;
     requestedUntil = now + RESPONSE_ACK_WAIT_MS;
     send({
@@ -102,10 +107,17 @@ export function attachDirector(
   function requestRecap(attempt: "1" | "2") {
     recap = { attempt };
     queuedReply = undefined;
+    const transcript = getTranscript();
+    const confirmed = new Map<string, string>();
+    for (const [topic, detail] of reportedFacts) {
+      const exchange = topicExchange(topic, transcript);
+      const fact = exchange && confirmedDetail(topic, exchange, detail, session.expectedMedications);
+      if (fact) confirmed.set(topic, fact);
+    }
     send({
       type: "response.create",
       response: {
-        instructions: `${session.instructions}\nFor this response: ${closingInstruction(state, attempt === "2")}`,
+        instructions: `${session.instructions}\nFor this response: ${closingInstruction({ ...state, confirmed }, attempt === "2")}`,
         metadata: { director_closing: attempt },
         tool_choice: "none",
       },
@@ -181,9 +193,26 @@ export function attachDirector(
       return;
     }
 
+    const transcript = getTranscript();
+    const asked = hasAskedTopic(topic.id, transcript);
+    if (!asked && lastRejectedTopic !== topic.id) {
+      lastRejectedTopic = topic.id;
+      const instruction = `Ask now: "${topic.hint}"`;
+      replyToTool(callId, instruction);
+      queueReply(instruction);
+      log("topic rejected", { topic: topic.id });
+      return;
+    }
+    lastRejectedTopic = undefined;
+
     let instruction: string;
-    if (outcome === "unclear") {
-      const { state: updated, result } = recordUnclearAnswer(state, topic.id, lastElderItem);
+    if (!asked) {
+      // Stop the loop on a repeated tool call. Without a question, there is no fact to recap.
+      state = coverTopic(state, topic.id);
+      instruction = `Moving on without a confirmed fact. ${nextInstruction(state)}`;
+    } else if (outcome === "unclear") {
+      const exchange = topicExchange(topic.id, transcript);
+      const { state: updated, result } = recordUnclearAnswer(state, topic.id, lastElderItem ?? exchange?.answer.itemId);
       state = updated;
       if (result === "unchanged") {
         replyToTool(callId, "No change. Wait for a new answer before reporting another unclear turn.");
@@ -191,9 +220,10 @@ export function attachDirector(
       }
       instruction = result === "retry"
         ? `One answer was unclear. Ask it once more in simpler words (${topic.hint}).`
-        : `Topic ${topic.id} is covered as unclear after two answers. Move on. ${nextInstruction(state)}`;
+        : `The answer is still unclear after two tries. Acknowledge it briefly and move on. ${nextInstruction(state)}`;
     } else {
-      state = coverTopic(state, topic.id, typeof detail === "string" ? detail : "");
+      reportedFacts.set(topic.id, detail);
+      state = coverTopic(state, topic.id);
       instruction = `Topic covered. ${nextInstruction(state)}`;
     }
     replyToTool(callId, instruction);
@@ -203,7 +233,7 @@ export function attachDirector(
 
   function handleTool(item: RealtimeConversationItemFunctionCall) {
     const callId = item.call_id;
-    if (!callId || answeredTools.has(callId) || waitingForDecline?.callId === callId) return;
+    if (!callId || answeredTools.has(callId)) return;
     let args: { topic?: unknown; reason?: unknown; outcome?: unknown; detail?: unknown } | null = null;
     try {
       args = JSON.parse(item.arguments);
@@ -213,12 +243,7 @@ export function attachDirector(
     if (item.name === "topic_done") {
       handleTopic(callId, args?.topic, args?.outcome, args?.detail);
     } else if (item.name === "end_check_in") {
-      if (args?.reason === "declined" && lastElderItem && elderTurns.get(lastElderItem)?.transcript === undefined) {
-        waitingForDecline = { callId, itemId: lastElderItem, until: performance.now() + 1200 };
-        log("waiting for latest elder transcript");
-      } else {
-        decideEnding(callId, args?.reason);
-      }
+      decideEnding(callId, args?.reason);
     }
   }
 
@@ -242,22 +267,9 @@ export function attachDirector(
         return;
       }
       if (!speakingItem) {
-        if (waitingForDecline) {
-          const { callId, itemId, until } = waitingForDecline;
-          if (lastElderItem === itemId && elderTurns.get(itemId)?.transcript === undefined && now < until) {
-            timer = setTimeout(plan, until - now);
-            return;
-          }
-          waitingForDecline = undefined;
-          if (lastElderItem === itemId) decideEnding(callId, "declined");
-          else replyToTool(callId, "The elder continued speaking. Listen before requesting an ending.");
-          if (closing) {
-            finish(closing);
-            return;
-          }
-        }
         if (canEnd(state, "completed", "")) {
-          startRecap();
+          if (nextAt === Infinity) startRecap();
+          else timer = setTimeout(plan, Math.max(0, nextAt - now));
           return;
         }
         if (queuedReply && nextAt === Infinity) {
@@ -350,7 +362,6 @@ export function attachDirector(
           return;
         }
         if (event.response_id === greetingResponse && !cleared.has(event.response_id)) {
-          state = advanceGreeting(state, "played");
           log("opening greeting played");
         }
         break;

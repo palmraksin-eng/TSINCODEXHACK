@@ -37,6 +37,9 @@ test("extracts a validated reply with the configured model and context", async (
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ model: "mock-model" }));
   expect(send.mock.calls[0][0].instructions).toContain("Do not guess what a short or unclear answer means.");
   expect(send.mock.calls[0][0].instructions).toContain("Medication was not discussed.");
+  for (const name of ["ยาโรคเบาหวาน", "ยารักษาเบาหวาน", "ยาคุมน้ำตาล"]) {
+    expect(send.mock.calls[0][0].instructions).toContain(name);
+  }
   expect(send.mock.calls[0][0].instructions).toContain(
     "Prefer an exact quote of the caller's confirmation question when the elder affirms it in the immediately following turn.",
   );
@@ -90,8 +93,29 @@ test("asks extraction to use the corrected mood even when the original mood was 
 test("supplies the local weekday for resolving relative appointment dates", async () => {
   const send = vi.fn().mockResolvedValue(JSON.stringify(callRecords[5].extraction));
 
-  await extractCall({ ...input, callDate: "2026-11-28" }, send);
+  await extractCall({ ...input, transcript: callRecords[5].transcript, callDate: "2026-11-28" }, send);
   expect(send.mock.calls[0][0].instructions).toContain("2026-11-28 (Saturday)");
   expect(send.mock.calls[0][0].instructions).toContain('"วันอังคารหน้า" and "next Tuesday"');
   expect(JSON.parse(send.mock.calls[0][0].input)).toMatchObject({ callDate: "2026-11-28", callWeekday: "Saturday" });
+});
+
+test("retries a bare appointment confirmation and preserves the actual timing phrase", async () => {
+  const { extraction: sample, transcript: daySix } = callRecords[5];
+  const question = "มีนัดหมอวันอังคารหน้าใช่ไหมคะ";
+  const appointmentTurns = [
+    { ...daySix[0], speaker: "ai" as const, text: question },
+    { ...daySix[1], speaker: "elder" as const, text: "ตรงค่ะ" },
+  ];
+  const corrected = {
+    ...sample!,
+    appointments: [{ ...sample!.appointments[0], whenText: "วันอังคารหน้า", evidence: question }],
+  };
+  const send = vi.fn()
+    .mockResolvedValueOnce(JSON.stringify({
+      ...corrected, appointments: [{ ...corrected.appointments[0], whenText: "ตรงค่ะ" }],
+    }))
+    .mockResolvedValueOnce(JSON.stringify(corrected));
+  const result = await extractCall({ ...input, transcript: appointmentTurns }, send);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(result.appointments[0].whenText).toBe("วันอังคารหน้า");
 });

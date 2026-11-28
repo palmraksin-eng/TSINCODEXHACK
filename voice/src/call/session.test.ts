@@ -9,7 +9,7 @@ beforeEach(() => {
   vi.stubEnv("OPENAI_REALTIME_VOICE", "synthetic-voice");
   vi.stubEnv("OPENAI_TRANSCRIBE_MODEL", undefined);
   vi.stubEnv("OPENAI_TRANSCRIBE_LANGUAGE", undefined);
-  send.mockReset().mockResolvedValue(Response.json({ value: "ek_synthetic" }));
+  send.mockReset().mockImplementation(async () => Response.json({ value: "ek_synthetic" }));
   vi.stubGlobal("fetch", send);
 });
 
@@ -26,12 +26,12 @@ test("configures Thai transcription and leaves automatic replies disabled throug
     language: "th",
     prompt: "Thai conversation with an elderly woman about her health, medicines (amlodipine, metformin), mood and hospital appointments. May include some English.",
   });
-  expect(session.instructions).toContain("For all later turns, skip greetings and introductions.");
+  expect(session.instructions).toContain("Do not greet or introduce yourself again.");
   expect(session.instructions).toContain("ค่ะ for statements and คะ for questions");
-  expect(session.instructions).toContain("After the first unclear answer, rephrase once.");
+  expect(session.instructions).toContain("Ask once more in simpler words");
   expect(session.instructions).toContain("in this demo scenario her family will be alerted right away");
-  expect(session.instructions).toContain("Ask exactly one question per turn");
-  expect(session.instructions).toContain("Do not restart your previous sentence.");
+  expect(session.instructions).toContain("ask at most one question, and wait");
+  expect(session.instructions).toContain("A confirmation counts as the one question.");
   expect(session.audio.input.turn_detection).toEqual({
     type: "semantic_vad",
     eagerness: "low",
@@ -39,6 +39,7 @@ test("configures Thai transcription and leaves automatic replies disabled throug
     create_response: false,
   });
   expect(session.audio.input.noise_reduction).toEqual({ type: "near_field" });
+  expect(session.audio.output).toEqual({ voice: "synthetic-voice" });
   expect(session.max_output_tokens).toBe(1500);
   expect(session.tools).toEqual([
     expect.objectContaining({
@@ -68,4 +69,20 @@ test("uses environment overrides and omits the context prompt for unsupported mo
   await createBrowserSession();
   const { session } = JSON.parse(send.mock.calls[0][1]?.body as string);
   expect(session.audio.input.transcription).toEqual({ model: "gpt-realtime-whisper", language: "en" });
+});
+
+test("a fresh session never reads or includes recent-call memory", async () => {
+  const memory = await import("./memory.js");
+  const readMemory = vi.spyOn(memory, "readLastCallMemory").mockResolvedValue("Last call: back pain.");
+  try {
+    const fresh = await createBrowserSession(true);
+    expect(fresh.memoryEnabled).toBe(false);
+    expect(fresh.instructions).not.toContain("Last call: back pain.");
+    expect(readMemory).not.toHaveBeenCalled();
+    const normal = await createBrowserSession();
+    expect(normal.memoryEnabled).toBe(true);
+    expect(normal.instructions).toContain("Last call: back pain.");
+  } finally {
+    readMemory.mockRestore();
+  }
 });

@@ -110,3 +110,14 @@ test("a short negative answer can use its affirmed medicine restatement", () => 
   expect(guardEvidence({ ...extraction, medication: [entry] }, turns.slice(0, 2)).medication[0].status)
     .toBe("unclear");
 });
+
+test("accepts a warmly phrased Thai confirmation without allowing a neutral first question", () => {
+  const question = "ยังไม่ได้ทานยาความดันเหรอคะ";
+  const entry = { name: "Amlodipine", status: "not_taken" as const, evidence: question };
+  const original = { ...extraction, medication: [entry] };
+  const yes = turn("elder", "ใช่ค่ะ");
+  expect(guardEvidence(original, [turn("ai", question), yes]).medication).toEqual([entry]);
+  const neutral = "ทานยาความดันแล้วหรือยังคะ";
+  expect(guardEvidence({ ...original, medication: [{ ...entry, evidence: neutral }] }, [turn("ai", neutral), yes])
+    .medication[0].status).toBe("unclear");
+});
