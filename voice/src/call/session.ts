@@ -2,12 +2,11 @@ import { randomUUID } from "node:crypto";
 import { elder, siblings } from "@care/shared/fixtures";
 import { requireEnv } from "../env.js";
 import { buildInstructions } from "./instructions.js";
-import { readLastCallMemory } from "./memory.js";
 import { createDirectorState, END_REASONS } from "./director.js";
 
 const transcriptionPrompt = "Thai conversation with an elderly woman about her health, medicines (amlodipine, metformin), mood and hospital appointments. May include some English.";
 
-export async function createBrowserSession(fresh = false) {
+export async function createBrowserSession() {
   const { default: OpenAI } = await import("openai");
   const client = new OpenAI({ apiKey: requireEnv("OPENAI_API_KEY") });
   const model = process.env.OPENAI_TRANSCRIBE_MODEL?.trim() || "gpt-live-transcribe";
@@ -15,8 +14,7 @@ export async function createBrowserSession(fresh = false) {
   const acceptsContext = /^(gpt-live-transcribe|gpt-transcribe|gpt-4o(-mini)?-transcribe)(-\d{4}-\d{2}-\d{2})?$/.test(model);
   const expectedMedications = elder.expectedMedications;
   const topics = createDirectorState(expectedMedications).remaining.map(({ id }) => id);
-  const memory = fresh ? undefined : await readLastCallMemory(elder.id);
-  const instructions = buildInstructions(elder, siblings, memory);
+  const instructions = buildInstructions(elder, siblings);
   const secret = await client.realtime.clientSecrets.create({
     expires_after: { anchor: "created_at", seconds: 60 },
     session: {
@@ -67,5 +65,5 @@ export async function createBrowserSession(fresh = false) {
     },
   });
 
-  return { value: secret.value, callId: randomUUID(), elderId: elder.id, expectedMedications, instructions, memoryEnabled: Boolean(memory) };
+  return { value: secret.value, callId: randomUUID(), elderId: elder.id, expectedMedications, instructions };
 }

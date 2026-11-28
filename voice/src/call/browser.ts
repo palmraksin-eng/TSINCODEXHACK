@@ -14,7 +14,7 @@ const resultPanel = document.querySelector<HTMLElement>("#result")!;
 const debug = new URLSearchParams(window.location.search).get("debug") === "1";
 const diagnostics = createCallDiagnostics();
 
-type Session = { value: string; callId: string; elderId: string; expectedMedications: string[]; instructions: string; memoryEnabled: boolean };
+type Session = { value: string; callId: string; elderId: string; expectedMedications: string[]; instructions: string };
 type PendingCall = { callId: string; elderId: string; startedAt: string; transcript: TranscriptTurn[]; endReason: CallEndReason };
 type Call = {
   session: Session;
@@ -121,8 +121,7 @@ async function startCall() {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
     diagnostics.setSource("mic", microphone);
-    const fresh = new URLSearchParams(window.location.search).get("fresh") === "1";
-    const response = await fetch(fresh ? "/browser/session?fresh=1" : "/browser/session", {
+    const response = await fetch("/browser/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
@@ -130,7 +129,6 @@ async function startCall() {
     });
     if (!response.ok) throw new Error("Could not start a Realtime session. Check the voice server configuration.");
     const session: Session = await response.json();
-    diagnostics.showMemory(session.memoryEnabled);
     const peer = new RTCPeerConnection();
     const current: Call = { session, peer, microphone, startedAt: new Date().toISOString(), events: [] };
     active = call = current;
@@ -146,19 +144,17 @@ async function startCall() {
     const director = attachDirector(channel, session, (reason) => void endCall(current, reason), (decision, detail) => {
       diagnostics.showDirector(director.progress(), decision);
       if (debug) console.debug("Call director", decision, detail);
-    }, () => collectTranscript(current.events));
+    });
     current.stopDirector = director.stop;
     diagnostics.showDirector(director.progress());
     channel.onmessage = ({ data }) => {
       const event: RealtimeServerEvent = JSON.parse(data);
       diagnostics.observe(event);
       if (debug) console.debug("Realtime event", event.type);
+      director.observe(event);
       if (event.type === "conversation.item.input_audio_transcription.completed" &&
           (!hasSpeechWords(event.transcript) ||
-           (director.progress().closing && /^(?:ฮิฮิ|เอ่อ)[\s\p{P}]*$/u.test(event.transcript.trim())))) {
-        director.observe(event);
-        return;
-      }
+           (director.progress().closing && /^(?:ฮิฮิ|เอ่อ)[\s\p{P}]*$/u.test(event.transcript.trim())))) return;
       switch (event.type) {
         case "conversation.item.added":
         case "conversation.item.created":
@@ -176,7 +172,6 @@ async function startCall() {
           console.error("Realtime error", event.error.message);
           break;
       }
-      director.observe(event);
     };
     const connectionTimeout = setTimeout(() => {
       if (active !== current) return;

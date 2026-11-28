@@ -42,7 +42,7 @@ app.post("/browser/session", async (request, response) => {
 
   response.set("Cache-Control", "no-store");
   try {
-    response.json(await createBrowserSession(request.query.fresh === "1"));
+    response.json(await createBrowserSession());
   } catch {
     response.status(502).json({ error: "Could not start a Realtime session. Check the server's OpenAI configuration." });
   }

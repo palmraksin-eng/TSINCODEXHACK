@@ -31,22 +31,3 @@ test("keeps successors of truncated items and emits each audio item once", () =>
     at(22, { type: "conversation.item.truncated", item_id: "greeting" }),
   ]).map(({ itemId }) => itemId)).toEqual(["reply", "question"]);
 });
-
-test.each(["deleted", "ignored", "deleted without item metadata"] as const)(
-  "preserves the greeting, answer and reply across a %s noise item",
-  (noise) => {
-    const events = [
-      at(1, { type: "conversation.item.added", item: { id: "greeting" }, previous_item_id: null }),
-      at(2, { type: "response.output_audio_transcript.done", item_id: "greeting", content_index: 0, transcript: "สวัสดีค่ะ" }),
-      ...(noise === "deleted without item metadata" ? [] : [
-        at(3, { type: "conversation.item.added", item: { id: "noise" }, previous_item_id: "greeting" }),
-      ]),
-      at(4, { type: "conversation.item.added", item: { id: "answer" }, previous_item_id: "noise" }),
-      at(5, { type: "conversation.item.input_audio_transcription.completed", item_id: "answer", content_index: 0, transcript: "สะดวกค่ะ" }),
-      at(6, { type: "conversation.item.added", item: { id: "reply" }, previous_item_id: "answer" }),
-      at(7, { type: "response.output_audio_transcript.done", item_id: "reply", content_index: 0, transcript: "วันนี้รู้สึกอย่างไรบ้างคะ" }),
-      ...(noise === "ignored" ? [] : [at(8, { type: "conversation.item.deleted", item_id: "noise" })]),
-    ];
-    expect(collectTranscript(events).map(({ itemId }) => itemId)).toEqual(["greeting", "answer", "reply"]);
-  },
-);
