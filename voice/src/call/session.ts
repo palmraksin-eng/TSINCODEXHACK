@@ -21,7 +21,7 @@ export async function createBrowserSession() {
       type: "realtime",
       model: requireEnv("OPENAI_REALTIME_MODEL"),
       instructions,
-      max_output_tokens: 150,
+      max_output_tokens: 1500,
       output_modalities: ["audio"],
       audio: {
         input: {

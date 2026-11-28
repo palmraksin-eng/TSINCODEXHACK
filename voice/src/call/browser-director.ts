@@ -1,8 +1,9 @@
 import type { RealtimeClientEvent, RealtimeServerEvent, RealtimeConversationItemFunctionCall } from "openai/resources/realtime/realtime";
-import { canEnd, coverTopic, createDirectorState, MAX_REBOUNDS, nextInstruction, nextRebound, type ReboundTiming } from "./director.js";
+import { canEnd, coverTopic, createDirectorState, MAX_REBOUNDS, nextInstruction, nextRebound, nextTopic, type ReboundTiming } from "./director.js";
 
 type DirectorSession = { expectedMedications: string[]; instructions: string };
 type PendingDecline = { callId: string; itemId: string; until: number };
+export type DirectorProgress = { next?: string; covered: string[] };
 
 export function attachDirector(
   channel: RTCDataChannel,
@@ -10,7 +11,8 @@ export function attachDirector(
   endCall: () => void,
   log: (decision: string, detail?: unknown) => void,
 ) {
-  let state = createDirectorState(session.expectedMedications);
+  const initialState = createDirectorState(session.expectedMedications);
+  let state = initialState;
   let timing: ReboundTiming = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
@@ -34,7 +36,7 @@ export function attachDirector(
   }
 
   function respond(instruction: string, rebound = false) {
-    log(rebound ? "rebound sent" : "response requested", instruction);
+    if (rebound) log("rebound sent", instruction);
     send({
       type: "response.create",
       response: {
@@ -223,5 +225,13 @@ export function attachDirector(
     clearTimeout(timer);
   }
 
-  return { observe, stop };
+  function progress(): DirectorProgress {
+    return {
+      next: nextTopic(state)?.id,
+      covered: initialState.remaining.filter(({ id }) => !state.remaining.some((topic) => topic.id === id))
+        .map(({ id }) => id),
+    };
+  }
+
+  return { observe, stop, progress };
 }

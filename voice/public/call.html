@@ -9,7 +9,22 @@
     button { font: inherit; padding: .75rem 1rem; margin-right: .5rem; }
     #start { font-weight: 650; }
     audio { display: block; margin: 1rem 0; }
-    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .diagnostics { border: 1px solid #b5bfcb; border-radius: .5rem; padding: .75rem 1rem; }
+    .diagnostics h2, .diagnostics h3 { margin: 0 0 .5rem; }
+    .meters { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: .5rem 1rem; }
+    .meter-track { position: relative; display: block; }
+    .meter-track meter { display: block; width: 100%; height: 1.25rem; }
+    .meter-track::after { content: ""; position: absolute; inset: .25rem auto .25rem 13%; border-left: 1px solid #58677a; opacity: .5; }
+    .meter-note { margin: .25rem 0 .75rem; color: #425267; font-size: .85rem; }
+    .lights { display: grid; gap: .25rem; padding: 0; list-style: none; }
+    .light { display: inline-block; width: .65rem; height: .65rem; margin-right: .45rem; border-radius: 50%; background: #768398; }
+    .light[data-active="true"] { background: #088356; }
+    #cutoff-light[data-active="true"] { background: #cf4228; box-shadow: 0 0 0 .2rem #f9c4ae; }
+    .lights time { font-variant-numeric: tabular-nums; color: #425267; }
+    .diagnostics dl { margin: .5rem 0; }
+    .diagnostics dt { font-weight: 650; }
+    .diagnostics dd { margin: 0 0 .35rem; overflow-wrap: anywhere; }
+    .events { max-height: 9rem; overflow: auto; padding: .5rem .75rem; margin: .25rem 0 0; list-style: none; border: 1px solid #b5bfcb; font: .8rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -19,6 +34,26 @@
     <button id="start" type="button">Start check-in call</button>
     <button id="hangup" type="button" disabled>Hang up</button>
     <p id="status" role="status">Ready.</p>
+    <section class="diagnostics" aria-labelledby="diagnostics-heading">
+      <h2 id="diagnostics-heading">Call diagnostics</h2>
+      <div class="meters">
+        <label>Microphone level <span class="meter-track"><meter id="mic-level" min="0" max="1" value="0"></meter></span></label>
+        <label>AI output level <span class="meter-track"><meter id="ai-level" min="0" max="1" value="0"></meter></span></label>
+      </div>
+      <p class="meter-note">The faint line is an approximate speech-level guide.</p>
+      <ul class="lights">
+        <li><span class="light" id="elder-light" aria-hidden="true"></span>You are speaking (server heard you) · <span id="elder-state">Off</span> · <time id="elder-change">—</time></li>
+        <li><span class="light" id="ai-light" aria-hidden="true"></span>AI is speaking · <span id="ai-state">Off</span> · <time id="ai-change">—</time></li>
+        <li><span class="light" id="cutoff-light" aria-hidden="true"></span>AI was cut off · <span id="cutoff-state">Off</span> · <time id="cutoff-change">—</time></li>
+      </ul>
+      <dl>
+        <dt>Last response ended</dt><dd id="last-response">No response yet.</dd>
+        <dt>Director</dt><dd>Next topic: <span id="next-topic">—</span> · Covered: <span id="covered-topics">None</span> · Last decision: <span id="director-decision">—</span></dd>
+        <dt>Last error</dt><dd id="last-error">None.</dd>
+      </dl>
+      <h3 id="events-heading">Realtime events</h3>
+      <ol class="events" id="realtime-events" tabindex="0" aria-labelledby="events-heading"><li>No events yet.</li></ol>
+    </section>
     <audio id="remote" autoplay controls></audio>
     <h2>Transcript</h2>
     <ol id="transcript" lang="th"></ol>

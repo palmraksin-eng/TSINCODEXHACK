@@ -40,7 +40,7 @@ test("configures Thai transcription and passes the exact caller greeting to Real
     create_response: true,
   });
   expect(session.audio.input.noise_reduction).toEqual({ type: "near_field" });
-  expect(session.max_output_tokens).toBe(150);
+  expect(session.max_output_tokens).toBe(1500);
   expect(session.tools).toEqual([
     expect.objectContaining({
       name: "topic_done",

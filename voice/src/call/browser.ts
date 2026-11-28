@@ -1,6 +1,7 @@
 import type { CallExtraction, TranscriptTurn } from "@care/shared";
 import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
 import { attachDirector } from "./browser-director.js";
+import { createCallDiagnostics } from "./diagnostics.js";
 import { collectTranscript, type TimedTranscriptEvent, type TranscriptEvent } from "./transcript.js";
 
 const startButton = document.querySelector<HTMLButtonElement>("#start")!;
@@ -10,6 +11,7 @@ const audio = document.querySelector<HTMLAudioElement>("#remote")!;
 const liveTranscript = document.querySelector("#transcript")!;
 const resultPanel = document.querySelector<HTMLElement>("#result")!;
 const debug = new URLSearchParams(window.location.search).get("debug") === "1";
+const diagnostics = createCallDiagnostics();
 
 type Session = { value: string; callId: string; elderId: string; expectedMedications: string[]; instructions: string };
 type PendingCall = { callId: string; elderId: string; startedAt: string; transcript: TranscriptTurn[] };
@@ -72,6 +74,7 @@ async function saveCall(call: PendingCall) {
 
 function closeCall(call: Call) {
   call.stopDirector?.();
+  diagnostics.stop();
   clearTimeout(call.timeout);
   for (const track of call.microphone.getTracks()) track.stop();
   call.peer.close();
@@ -81,6 +84,7 @@ function closeCall(call: Call) {
 async function endCall(call: Call, drainTranscript = true) {
   if (active !== call) return;
   call.stopDirector?.();
+  diagnostics.stop();
   active = undefined;
   hangupButton.disabled = true;
   status.textContent = "Finishing the check-in…";
@@ -105,12 +109,14 @@ async function startCall() {
   status.textContent = "Connecting…";
   resultPanel.hidden = true;
   liveTranscript.replaceChildren();
+  diagnostics.start();
   let microphone: MediaStream | undefined;
   let call: Call | undefined;
   try {
     microphone = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
+    diagnostics.setSource("mic", microphone);
     const response = await fetch("/browser/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -123,17 +129,23 @@ async function startCall() {
     const current: Call = { session, peer, microphone, startedAt: new Date().toISOString(), events: [] };
     active = call = current;
     peer.ontrack = ({ streams, track }) => {
-      audio.srcObject = streams[0] ?? new MediaStream([track]);
+      if (active !== current || track.kind !== "audio") return;
+      const stream = streams[0] ?? new MediaStream([track]);
+      audio.srcObject = stream;
+      diagnostics.setSource("ai", stream);
     };
     for (const track of microphone.getAudioTracks()) peer.addTrack(track, microphone);
 
     const channel = peer.createDataChannel("oai-events");
     const director = attachDirector(channel, session, () => void endCall(current), (decision, detail) => {
+      diagnostics.showDirector(director.progress(), decision);
       if (debug) console.debug("Call director", decision, detail);
     });
     current.stopDirector = director.stop;
+    diagnostics.showDirector(director.progress());
     channel.onmessage = ({ data }) => {
       const event: RealtimeServerEvent = JSON.parse(data);
+      diagnostics.observe(event);
       if (debug) console.debug("Realtime event", event.type);
       director.observe(event);
       switch (event.type) {
@@ -193,6 +205,7 @@ async function startCall() {
       if (active === call) active = undefined;
       closeCall(call);
     } else {
+      diagnostics.stop();
       for (const track of microphone?.getTracks() ?? []) track.stop();
     }
     hangupButton.disabled = true;
