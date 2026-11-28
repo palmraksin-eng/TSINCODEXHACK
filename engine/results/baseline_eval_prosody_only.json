@@ -1,0 +1,443 @@
+{
+ "summary": {
+  "actors": 28,
+  "calls_per_story": 9,
+  "clips_per_call": 4,
+  "backend": "none",
+  "false_flag_rate_good_calls": 0.238,
+  "false_alert_rate_good_calls": 0.06,
+  "flag_rate_bad_calls": 0.262,
+  "alert_rate_bad_calls": 0.071,
+  "people_whose_decline_was_caught": "14/28",
+  "counts": {
+   "good_scored": 84,
+   "good_flagged": 20,
+   "good_alert": 5,
+   "bad_scored": 84,
+   "bad_flagged": 22,
+   "bad_alert": 6
+  }
+ },
+ "per_actor": [
+  {
+   "actor": "actor001",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "watch"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor002",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor003",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor004",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "watch",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor005",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor006",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "alert",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "watch"
+   ],
+   "first_bad_day_flagged": 9
+  },
+  {
+   "actor": "actor007",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "watch",
+    "stable",
+    "watch",
+    "stable",
+    "watch"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor008",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "watch",
+    "watch",
+    "alert",
+    "stable"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor009",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor010",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor011",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor012",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "watch"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor013",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "alert"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor014",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "alert",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor015",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor016",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor017",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "stable"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor018",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor019",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "alert",
+    "alert",
+    "alert",
+    "stable",
+    "alert",
+    "alert"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor020",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "watch",
+    "stable",
+    "watch",
+    "stable",
+    "watch",
+    "watch"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor021",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor022",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor023",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "watch"
+   ],
+   "first_bad_day_flagged": 9
+  },
+  {
+   "actor": "actor025",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "watch"
+   ],
+   "first_bad_day_flagged": 9
+  },
+  {
+   "actor": "actor026",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor027",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor028",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "alert"
+   ],
+   "first_bad_day_flagged": 9
+  },
+  {
+   "actor": "actor029",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "watch",
+    "alert"
+   ],
+   "first_bad_day_flagged": 8
+  }
+ ]
+}

@@ -1,0 +1,135 @@
+{
+ "person_id": "som-yai-01",
+ "voice_source": "THAI-SER actor001 (phone-simulated)",
+ "timeline": [
+  {
+   "day": 1,
+   "phase": "good",
+   "labels": [
+    "neutral"
+   ],
+   "status": "building_baseline",
+   "concern_score": null,
+   "top_flags": [],
+   "model_top": "neutral"
+  },
+  {
+   "day": 2,
+   "phase": "good",
+   "labels": [
+    "neutral"
+   ],
+   "status": "building_baseline",
+   "concern_score": null,
+   "top_flags": [],
+   "model_top": "frustration"
+  },
+  {
+   "day": 3,
+   "phase": "good",
+   "labels": [
+    "neutral"
+   ],
+   "status": "building_baseline",
+   "concern_score": null,
+   "top_flags": [],
+   "model_top": "neutral"
+  },
+  {
+   "day": 4,
+   "phase": "good",
+   "labels": [
+    "happiness",
+    "neutral"
+   ],
+   "status": "stable",
+   "concern_score": -1.463,
+   "top_flags": [],
+   "model_top": "sadness"
+  },
+  {
+   "day": 5,
+   "phase": "good",
+   "labels": [
+    "happiness"
+   ],
+   "status": "stable",
+   "concern_score": -1.359,
+   "top_flags": [
+    "share of time paused"
+   ],
+   "model_top": "anger"
+  },
+  {
+   "day": 6,
+   "phase": "good",
+   "labels": [
+    "happiness"
+   ],
+   "status": "stable",
+   "concern_score": -0.734,
+   "top_flags": [],
+   "model_top": "happiness"
+  },
+  {
+   "day": 7,
+   "phase": "bad",
+   "labels": [
+    "frustration",
+    "sadness"
+   ],
+   "status": "watch",
+   "concern_score": 0.44,
+   "top_flags": [
+    "share of time paused",
+    "average pause length (s)",
+    "model: sadness probability"
+   ],
+   "model_top": "sadness"
+  },
+  {
+   "day": 8,
+   "phase": "bad",
+   "labels": [
+    "frustration",
+    "sadness"
+   ],
+   "status": "alert",
+   "concern_score": 0.771,
+   "top_flags": [
+    "share of time paused",
+    "model: sadness probability",
+    "average pause length (s)"
+   ],
+   "model_top": "sadness"
+  },
+  {
+   "day": 9,
+   "phase": "bad",
+   "labels": [
+    "frustration"
+   ],
+   "status": "alert",
+   "concern_score": 0.979,
+   "top_flags": [
+    "share of time paused",
+    "average pause length (s)"
+   ],
+   "model_top": "frustration"
+  },
+  {
+   "day": 10,
+   "phase": "bad",
+   "labels": [
+    "frustration"
+   ],
+   "status": "watch",
+   "concern_score": 0.61,
+   "top_flags": [
+    "model: sadness probability"
+   ],
+   "model_top": "sadness"
+  }
+ ],
+ "store": "demo_baselines.json"
+}

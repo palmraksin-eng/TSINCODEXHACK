@@ -1,0 +1,473 @@
+{
+ "summary": {
+  "actors": 30,
+  "calls_per_story": 9,
+  "clips_per_call": 4,
+  "backend": "sklearn",
+  "false_flag_rate_good_calls": 0.222,
+  "false_alert_rate_good_calls": 0.056,
+  "flag_rate_bad_calls": 0.422,
+  "alert_rate_bad_calls": 0.222,
+  "people_whose_decline_was_caught": "22/30",
+  "counts": {
+   "good_scored": 90,
+   "good_flagged": 20,
+   "good_alert": 5,
+   "bad_scored": 90,
+   "bad_flagged": 38,
+   "bad_alert": 20
+  }
+ },
+ "per_actor": [
+  {
+   "actor": "actor030",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "alert",
+    "alert"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor031",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor032",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "alert",
+    "alert"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor033",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor034",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "watch",
+    "stable"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor035",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "alert",
+    "alert",
+    "alert"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor036",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "alert",
+    "alert",
+    "alert",
+    "alert",
+    "alert",
+    "alert"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor081",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "watch",
+    "watch",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor082",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "watch"
+   ],
+   "first_bad_day_flagged": 9
+  },
+  {
+   "actor": "actor083",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "watch",
+    "alert"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor084",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor077",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor078",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "watch",
+    "stable"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor079",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "watch",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "watch"
+   ],
+   "first_bad_day_flagged": 9
+  },
+  {
+   "actor": "actor080",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor085",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor086",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "watch"
+   ],
+   "first_bad_day_flagged": 9
+  },
+  {
+   "actor": "actor087",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor088",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "stable",
+    "watch"
+   ],
+   "first_bad_day_flagged": 9
+  },
+  {
+   "actor": "actor089",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "watch",
+    "watch",
+    "stable",
+    "stable",
+    "watch",
+    "stable"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor090",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "stable"
+   ],
+   "first_bad_day_flagged": 8
+  },
+  {
+   "actor": "actor091",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "watch",
+    "watch",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor092",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "watch",
+    "alert",
+    "alert",
+    "alert"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor093",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "alert",
+    "alert",
+    "alert"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor094",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor095",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "watch",
+    "stable",
+    "stable",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": null
+  },
+  {
+   "actor": "actor096",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "stable",
+    "watch"
+   ],
+   "first_bad_day_flagged": 9
+  },
+  {
+   "actor": "actor097",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "alert",
+    "watch",
+    "alert",
+    "alert",
+    "alert",
+    "alert"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor098",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "stable",
+    "stable"
+   ],
+   "first_bad_day_flagged": 7
+  },
+  {
+   "actor": "actor099",
+   "statuses": [
+    "building_baseline",
+    "building_baseline",
+    "building_baseline",
+    "stable",
+    "stable",
+    "stable",
+    "watch",
+    "watch",
+    "stable"
+   ],
+   "first_bad_day_flagged": 7
+  }
+ ]
+}
