@@ -15,7 +15,7 @@ export async function createBrowserSession(fresh = false, quickReplies = false) 
   const acceptsContext = /^(gpt-live-transcribe|gpt-transcribe|gpt-4o(-mini)?-transcribe)(-\d{4}-\d{2}-\d{2})?$/.test(model);
   const expectedMedications = elder.expectedMedications;
   const topics = createDirectorState(expectedMedications).remaining.map(({ id }) => id);
-  const memory = fresh ? undefined : await readLastCallMemory(elder.id);
+  const memory = !fresh && process.env.VOICE_CALL_MEMORY === "1" ? await readLastCallMemory(elder.id) : undefined;
   const instructions = buildInstructions(elder, siblings, memory);
   const secret = await client.realtime.clientSecrets.create({
     expires_after: { anchor: "created_at", seconds: 60 },

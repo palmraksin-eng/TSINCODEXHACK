@@ -9,6 +9,7 @@ beforeEach(() => {
   vi.stubEnv("OPENAI_REALTIME_VOICE", "synthetic-voice");
   vi.stubEnv("OPENAI_TRANSCRIBE_MODEL", undefined);
   vi.stubEnv("OPENAI_TRANSCRIBE_LANGUAGE", undefined);
+  vi.stubEnv("VOICE_CALL_MEMORY", undefined);
   send.mockReset().mockImplementation(async () => Response.json({ value: "ek_synthetic" }));
   vi.stubGlobal("fetch", send);
 });
@@ -28,10 +29,10 @@ test("configures Thai transcription and leaves automatic replies disabled throug
   });
   expect(session.instructions).toContain("Do not greet or introduce yourself again.");
   expect(session.instructions).toContain("ค่ะ for statements and คะ for questions");
-  expect(session.instructions).toContain("Ask once more in simpler words");
+  expect(session.instructions).toContain("Ask each question once.");
   expect(session.instructions).toContain("in this demo scenario her family will be alerted right away");
   expect(session.instructions).toContain("ask at most one question, and wait");
-  expect(session.instructions).toContain("A confirmation counts as the one question.");
+  expect(session.instructions).toContain("A follow-up counts as the one question.");
   expect(session.audio.input.turn_detection).toEqual({
     type: "semantic_vad",
     eagerness: "low",
@@ -71,17 +72,24 @@ test("uses environment overrides and omits the context prompt for unsupported mo
   expect(session.audio.input.transcription).toEqual({ model: "gpt-realtime-whisper", language: "en" });
 });
 
-test("a fresh session never reads or includes recent-call memory", async () => {
+test("sessions use recent-call memory only when opted in and never on a fresh call", async () => {
   const memory = await import("./memory.js");
   const readMemory = vi.spyOn(memory, "readLastCallMemory").mockResolvedValue("Last call: back pain.");
   try {
+    const normal = await createBrowserSession();
+    expect(normal.memoryEnabled).toBe(false);
+    expect(normal.instructions).not.toContain("Last call: back pain.");
+    expect(readMemory).not.toHaveBeenCalled();
+
+    vi.stubEnv("VOICE_CALL_MEMORY", "1");
     const fresh = await createBrowserSession(true);
     expect(fresh.memoryEnabled).toBe(false);
     expect(fresh.instructions).not.toContain("Last call: back pain.");
     expect(readMemory).not.toHaveBeenCalled();
-    const normal = await createBrowserSession();
-    expect(normal.memoryEnabled).toBe(true);
-    expect(normal.instructions).toContain("Last call: back pain.");
+    const withMemory = await createBrowserSession();
+    expect(withMemory.memoryEnabled).toBe(true);
+    expect(withMemory.instructions).toContain("Last call: back pain.");
+    expect(readMemory).toHaveBeenCalledOnce();
   } finally {
     readMemory.mockRestore();
   }

@@ -9,11 +9,8 @@ export const CALL_END_REASONS = ["recap finished", "recap timeout", "declined", 
 export type CallEndReason = typeof CALL_END_REASONS[number];
 
 type Topic = { id: string; hint: string; transition: string };
-type TopicAttempts = { unclear: number; lastUnclearItem: string };
 export type DirectorState = {
   remaining: readonly Topic[];
-  rebounds: number;
-  attempts: ReadonlyMap<string, TopicAttempts>;
   confirmed: ReadonlyMap<string, string>;
 };
 
@@ -29,8 +26,6 @@ export function createDirectorState(medications: readonly string[]): DirectorSta
       { id: "problems", hint: "มีอะไรไม่สบายตัวไหมคะ", transition: "Ask whether anything has been bothering her." },
       { id: "appointments", hint: "มีนัดหมอเร็วๆ นี้ไหมคะ", transition: "Ask whether she has any upcoming appointments." },
     ],
-    rebounds: 0,
-    attempts: new Map(),
     confirmed: new Map(),
   };
 }
@@ -51,9 +46,10 @@ export function coverTopic(state: DirectorState, id: string, detail?: string): D
 const topicWords: Record<string, RegExp> = {
   feeling: /รู้สึก|อารมณ์|สบายดี|how (?:are|do) you|feel|mood/iu,
   problems: /ไม่สบาย|ปวด|เจ็บ|อาการ|นอน|กินข้าว|pain|ache|symptom|bother|sleep|appetite/iu,
-  appointments: /นัด|พบหมอ|ไปหาหมอ|appointment|doctor visit/iu,
+  appointments: /นัด|พบหมอ|ไปหาหมอ|โรงพยาบาล|appointment|doctor visit|hospital/iu,
 };
 const questionEnding = /[?？]|(?:ไหม|มั้ย|เหรอ|หรือยัง|หรือเปล่า|อย่างไร|ยังไง|เมื่อไหร่|เมื่อไร|ตรงไหน|ที่ไหน|แค่ไหน|อะไร)(?:บ้าง)?(?:นะ)?(?:ค่ะ|คะ|ครับ)?[.!\s]*$/u;
+const normalize = (value: string) => value.toLowerCase().replace(/[\p{P}\s]/gu, "");
 
 function medicineNames(name: string): readonly string[] {
   return [name, spokenMedicationName(name), ...(name.toLowerCase() === "metformin" ? METFORMIN_ALIASES : [])];
@@ -83,6 +79,15 @@ export function topicExchange(topicId: string, transcript: readonly TranscriptTu
   return undefined;
 }
 
+function medicationStatus(medicine: string, words: string, medications: readonly string[]) {
+  if (medications.some((name) => name !== medicine &&
+      medicineNames(name).some((alias) => words.toLowerCase().includes(alias.toLowerCase())))) return undefined;
+  if (/เมื่อวาน|ครั้งก่อน|yesterday|last time/iu.test(words) && !/วันนี้|today/iu.test(words)) return undefined;
+  if (/ไม่(?:ได้)?(?:ทาน|กิน)|^\s*ยัง(?:ค่ะ|คะ|ครับ)?[.!\s]*$|forgot|didn.t take|not taken|missed|not yet/iu.test(words)) return "not_taken";
+  if (/ทาน(?:ยา[^?]*?)?แล้ว|กิน(?:ยา[^?]*?)?แล้ว|^\s*(?:ทาน|กิน)(?:ค่ะ|ครับ)?[.!\s]*$|\btook\b|already taken/iu.test(words)) return "taken";
+  return undefined;
+}
+
 export function confirmedDetail(
   topicId: string,
   exchange: NonNullable<ReturnType<typeof topicExchange>>,
@@ -94,21 +99,32 @@ export function confirmedDetail(
   if (topicId.startsWith("medication:")) {
     const medicine = topicId.slice("medication:".length);
     const words = confirmedQuestion ? question.text : answer.text;
-    if (medications.some((name) => name !== medicine &&
-        medicineNames(name).some((alias) => words.toLowerCase().includes(alias.toLowerCase())))) return undefined;
-    if (/เมื่อวาน|ครั้งก่อน|yesterday|last time/iu.test(words) && !/วันนี้|today/iu.test(words)) return undefined;
-    if (/ไม่(?:ได้)?(?:ทาน|กิน)|^\s*ยัง(?:ค่ะ|คะ|ครับ)?[.!\s]*$|forgot|didn.t take|not taken|missed|not yet/iu.test(words)) {
-      return "not_taken";
-    }
-    if (/ทาน(?:ยา[^?]*?)?แล้ว|กิน(?:ยา[^?]*?)?แล้ว|^\s*(?:ทาน|กิน)(?:ค่ะ|ครับ)?[.!\s]*$|\btook\b|already taken/iu.test(words)) return "taken";
-    return undefined;
+    return medicationStatus(medicine, words, medications);
   }
   if (topicId === "feeling") return answer.text;
   if (typeof detail !== "string" || !hasSpeechWords(detail)) return undefined;
-  const normalize = (value: string) => value.toLowerCase().replace(/[\p{P}\s]/gu, "");
   const phrase = normalize(detail);
   return [answer.text, ...(confirmedQuestion ? [question.text] : [])]
     .some((words) => normalize(words).includes(phrase)) ? detail : undefined;
+}
+
+export function volunteeredDetail(
+  topicId: string,
+  transcript: readonly TranscriptTurn[],
+  detail: unknown,
+  medications: readonly string[],
+) {
+  const medicine = topicId.startsWith("medication:") ? topicId.slice("medication:".length) : undefined;
+  const aliases = medicine ? medicineNames(medicine).map((name) => name.toLowerCase()) : [];
+  for (const { speaker, text } of [...transcript].reverse()) {
+    if (speaker !== "elder" || !hasSpeechWords(text)) continue;
+    if (medicine && aliases.some((alias) => text.toLowerCase().includes(alias))) {
+      return medicationStatus(medicine, text, medications);
+    }
+    if (typeof detail === "string" && hasSpeechWords(detail) && topicWords[topicId]?.test(detail) &&
+        normalize(text).includes(normalize(detail))) return detail;
+  }
+  return undefined;
 }
 
 export function buildClosingSentence(state: DirectorState): string {
@@ -126,26 +142,6 @@ export function buildClosingSentence(state: DirectorState): string {
 export function closingInstruction(state: DirectorState, retry = false): string {
   const words = JSON.stringify(buildClosingSentence(state));
   return `${retry ? "Retry the closing." : "Give the closing now."} Say exactly these Thai words, then stop: ${words} Do not add any facts or questions.`;
-}
-
-export function recordUnclearAnswer(
-  state: DirectorState,
-  id: string,
-  elderItemId?: string,
-): { state: DirectorState; result: "retry" | "covered-unclear" | "unchanged" } {
-  if (!state.remaining.some((topic) => topic.id === id)) return { state, result: "unchanged" };
-  const attempts = state.attempts.get(id);
-  if (!elderItemId || attempts?.lastUnclearItem === elderItemId) {
-    return { state, result: "unchanged" };
-  }
-  const count = (attempts?.unclear ?? 0) + 1;
-  const updated = {
-    ...state,
-    attempts: new Map(state.attempts).set(id, { unclear: count, lastUnclearItem: elderItemId }),
-  };
-  return count >= 2
-    ? { state: coverTopic(updated, id), result: "covered-unclear" }
-    : { state: updated, result: "retry" };
 }
 
 export function canEnd(state: DirectorState, reason: unknown, lastElderText: string): boolean {
@@ -166,13 +162,10 @@ export function hasSpeechWords(transcript: string): boolean {
   return (transcript.match(/(?=[\p{Script=Thai}\p{Script=Latin}])\p{L}/gu)?.length ?? 0) >= 2;
 }
 
-export function nextInstruction(state: DirectorState): string {
-  const topic = nextTopic(state);
-  return topic
-    ? `${topic.transition} If this is the first question, ask neutrally: "${topic.hint}"`
+export function nextInstruction(state: DirectorState, transcript: readonly TranscriptTurn[]): string {
+  const topic = state.remaining.find(({ id }) => !hasAskedTopic(id, transcript));
+  if (topic) return `${topic.transition} Ask neutrally: "${topic.hint}"`;
+  return state.remaining.length
+    ? "The remaining questions have all been asked. Report any unresolved answers with topic_done. Ask no further routine questions."
     : "All topics are covered. The app will handle the closing.";
-}
-
-export function silenceInstruction(state: DirectorState): string {
-  return `Say exactly 'ขอโทษค่ะ ขอถามใหม่นะคะ' and then ask the current topic's question again in very simple words. ${nextInstruction(state)}`;
 }

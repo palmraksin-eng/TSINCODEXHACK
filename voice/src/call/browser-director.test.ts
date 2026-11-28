@@ -147,6 +147,7 @@ test("acknowledges covered topics with the next topic and waits for closing audi
   expect(sent()[0].item).toEqual({
     type: "function_call_output", call_id: "topic", output: expect.stringContaining("Move naturally to her ยาความดัน"),
   });
+  expect(sent()[1].response.instructions).toContain("Already asked or resolved: feeling. Do not repeat those questions.");
   receive({ type: "response.created", response: { id: "closing" } });
   receive({ type: "output_audio_buffer.started", response_id: "closing" });
   receive({
@@ -160,7 +161,26 @@ test("acknowledges covered topics with the next topic and waits for closing audi
   expect(end).toHaveBeenCalledOnce();
 });
 
-test("moves on after two unclear topic_done answers without a separate permission tool", () => {
+test("accepts a volunteered problem and moves on without asking the problem question", () => {
+  const call = mockDirector();
+  const { receive, sent, stop } = call;
+  const answer = "ปวดหลังนิดหน่อยค่ะ";
+  call.exchange("วันนี้รู้สึกอย่างไรบ้างคะ", answer);
+  receive({ type: "response.created", response: { id: "volunteered" } });
+  receive({
+    type: "response.done",
+    response: { id: "volunteered", status: "completed", output: [{
+      type: "function_call", call_id: "problem", name: "topic_done",
+      arguments: JSON.stringify({ topic: "problems", outcome: "confirmed", detail: "ปวดหลัง" }),
+    }] },
+  });
+  expect(sent()[0].item.output).toContain("Topic covered.");
+  expect(sent()[1].response.instructions).toContain("Already asked or resolved: feeling, problems.");
+  expect(sent()[1].response.instructions).not.toContain("มีอะไรไม่สบายตัวไหมคะ");
+  stop();
+});
+
+test("moves on after an unclear answer and rejects duplicate reports for the same topic", () => {
   const call = mockDirector();
   const { receive, sent, stop } = call;
   const topic = "medication:Amlodipine";
@@ -179,21 +199,17 @@ test("moves on after two unclear topic_done answers without a separate permissio
   call.exchange("ทานยาความดันแล้วหรือยังคะ", "ไม่แน่ใจค่ะ");
   hear(call, "first-answer", "ไม่แน่ใจค่ะ");
   unclear("first-unclear");
-  expect(sent().at(-2).item.output).toContain("once more in simpler words");
-  expect(sent().at(-1).response.instructions).toContain("ยาความดัน");
-  receive({ type: "response.created", response: { id: "retry-question" } });
-  receive({ type: "output_audio_buffer.started", response_id: "retry-question" });
-  receive({ type: "response.done", response: { id: "retry-question", status: "completed" } });
-  receive({ type: "output_audio_buffer.stopped", response_id: "retry-question" });
-  call.exchange("วันนี้กินยาความดันแล้วไหมคะ", "จำไม่ได้ค่ะ");
-  hear(call, "second-answer", "จำไม่ได้ค่ะ");
-  unclear("second-unclear");
-  expect(sent().at(-2).item.output).toContain("still unclear after two tries");
+  expect(sent().at(-2).item.output).toContain("Moving on without a confirmed fact");
   expect(sent().at(-1).response.instructions).toContain("Ask how she feels today");
+  expect(sent().at(-1).response.instructions).not.toContain("ทานยาความดันแล้วหรือยังคะ");
+  call.clearSent();
+  unclear("second-unclear");
+  expect(sent()).toHaveLength(1);
+  expect(sent()[0].item.output).toContain("already covered");
   stop();
 });
 
-test("the silence guard runs without a cap and resets its counter after a completed normal reply", async () => {
+test("the silence guard nudges once without asking a question, then waits for the elder", async () => {
   const call = mockDirector();
   const { receive, sent, log, stop } = call;
   playGreeting(call);
@@ -203,18 +219,22 @@ test("the silence guard runs without a cap and resets its counter after a comple
   await vi.advanceTimersByTimeAsync(11999);
   expect(sent()).toHaveLength(0);
   await vi.advanceTimersByTimeAsync(1);
-  expect(sent()[0].response.instructions).toContain("ขอโทษค่ะ ขอถามใหม่นะคะ");
+  expect(sent()[0].response).toMatchObject({
+    instructions: expect.stringContaining("คุณยายคะ ดิฉันยังอยู่ตรงนี้นะคะ"),
+    tool_choice: "none",
+  });
+  expect(sent()[0].response.instructions).toContain("Ask no questions.");
   await vi.advanceTimersByTimeAsync(36000);
-  expect(sent()).toHaveLength(4);
-  expect(log).toHaveBeenCalledWith("silence guard", { count: 4 });
+  expect(sent()).toHaveLength(1);
+  expect(log).toHaveBeenCalledWith("silence guard");
 
+  hear(call, "elder", "สะดวกค่ะ");
   receive({ type: "response.created", response: { id: "normal" } });
   receive({ type: "output_audio_buffer.started", response_id: "normal" });
   receive({ type: "response.done", response: { id: "normal", status: "completed" } });
-  expect(log).toHaveBeenCalledWith("normal reply reset rebounds");
   receive({ type: "output_audio_buffer.stopped", response_id: "normal" });
   await vi.advanceTimersByTimeAsync(12000);
-  expect(log).toHaveBeenLastCalledWith("silence guard", { count: 1 });
+  expect(sent().filter(({ response }) => response?.metadata?.director_rebound)).toHaveLength(2);
   stop();
 });
 
@@ -231,7 +251,7 @@ test("noise does not refresh the silence timer", async () => {
   await vi.advanceTimersByTimeAsync(3000);
   expect(call.sent().filter(({ type }) => type === "conversation.item.delete")).toHaveLength(3);
   expect(call.sent().at(-1)).toMatchObject({ type: "response.create", response: {
-    instructions: expect.stringContaining("ขอโทษค่ะ ขอถามใหม่นะคะ"),
+    instructions: expect.stringContaining("Ask no questions."),
   } });
   call.stop();
 });

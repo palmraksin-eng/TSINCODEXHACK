@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildClosingSentence, confirmedDetail, topicExchange, canEnd, coverTopic, createDirectorState, hasSpeechWords, nextTopic, recordUnclearAnswer, REFUSALS } from "./director.js";
+import { buildClosingSentence, confirmedDetail, topicExchange, canEnd, coverTopic, createDirectorState, hasSpeechWords, nextInstruction, nextTopic, REFUSALS } from "./director.js";
 import { spokenMedicationName } from "./instructions.js";
 
 const initial = createDirectorState(["Amlodipine", "Metformin"]);
@@ -48,16 +48,16 @@ test("uses everyday Thai medicine names with a fallback for other medicines", ()
   expect(spokenMedicationName("Vitamin D")).toBe("Vitamin D");
 });
 
-test("counts distinct unclear answers and covers the topic after the second", () => {
-  const topic = "medication:Metformin";
-  expect(recordUnclearAnswer(initial, topic).result).toBe("unchanged");
-  const first = recordUnclearAnswer(initial, topic, "first-answer");
-  expect(first.result).toBe("retry");
-  expect(recordUnclearAnswer(first.state, topic, "first-answer").result).toBe("unchanged");
-  const closed = recordUnclearAnswer(first.state, topic, "second-answer");
-  expect(closed.result).toBe("covered-unclear");
-  expect(closed.state.remaining.map(({ id }) => id)).not.toContain(topic);
-  expect(closed.state.attempts.get(topic)).toMatchObject({ unclear: 2 });
+test("suggests an unasked question even when the model has not reported the previous answer", () => {
+  const transcript = [{
+    itemId: "feeling",
+    speaker: "ai",
+    text: "วันนี้รู้สึกอย่างไรบ้างคะ",
+    at: "2026-11-28T09:00:00+07:00",
+  }] as const;
+  const instruction = nextInstruction(initial, transcript);
+  expect(instruction).toContain("ทานยาความดันแล้วหรือยังคะ");
+  expect(instruction).not.toContain(transcript[0].text);
 });
 
 test("a follow-up on volunteered back pain covers problems only after an elder answer in this call", () => {

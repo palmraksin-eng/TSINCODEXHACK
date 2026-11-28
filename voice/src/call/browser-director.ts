@@ -10,10 +10,9 @@ import {
   hasSpeechWords,
   nextInstruction,
   nextTopic,
-  recordUnclearAnswer,
-  silenceInstruction,
   SILENCE_INTERVAL_MS,
   topicExchange,
+  volunteeredDetail,
   type CallEndReason,
 } from "./director.js";
 import { OPENING_GREETING } from "./instructions.js";
@@ -38,6 +37,7 @@ export function attachDirector(
   let closingTimeout: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let lastActivityAt: number | undefined;
+  let nudgedDuringSilence = false;
   let speakingItem: string | undefined;
   let requestedUntil: number | undefined;
   let generating: string | undefined;
@@ -46,7 +46,6 @@ export function attachDirector(
   let closing: "declined" | "emergency" | undefined;
   let recap: { attempt: "1" | "2"; responseId?: string; audioStarted?: boolean } | undefined;
   let queuedReply: string | undefined;
-  let lastRejectedTopic: string | undefined;
   let started = false;
   let lastElderItem: string | undefined;
   let turnOrder = 0;
@@ -54,6 +53,7 @@ export function attachDirector(
   const elderTurns = new Map<string, ElderTurn>();
   const cleared = new Set<string>();
   const answeredTools = new Set<string>();
+  const rejectedTopics = new Set<string>();
   const reportedFacts = new Map<string, unknown>();
 
   function send(event: RealtimeClientEvent) {
@@ -78,16 +78,23 @@ export function attachDirector(
     plan();
   }
 
-  function respond(instruction: string, rebound = false) {
+  function respond(instruction: string, silenceGuard = false) {
+    const transcript = silenceGuard ? [] : getTranscript();
+    const usedTopics = initialState.remaining.filter(({ id }) =>
+      !state.remaining.some((topic) => topic.id === id) || hasAskedTopic(id, transcript),
+    ).map(({ id }) => id);
+    const avoidRepeats = !silenceGuard && usedTopics.length
+      ? ` Already asked or resolved: ${usedTopics.join(", ")}. Do not repeat those questions. Report any new answers to them before asking another question.`
+      : "";
     requestedUntil = performance.now() + RESPONSE_ACK_WAIT_MS;
     send({
       type: "response.create",
       response: {
-        instructions: `${session.instructions}\nFor this response: ${instruction}`,
-        ...(rebound ? { metadata: { director_rebound: "1" } } : {}),
+        instructions: `${session.instructions}\nFor this response: ${instruction}${avoidRepeats}`,
+        ...(silenceGuard ? { metadata: { director_rebound: "1" }, tool_choice: "none" } : {}),
       },
     });
-    log("reply sent", { silenceGuard: rebound });
+    log("reply sent", { silenceGuard });
   }
 
   function replyToTool(callId: string, output: string) {
@@ -111,7 +118,9 @@ export function attachDirector(
     const confirmed = new Map<string, string>();
     for (const [topic, detail] of reportedFacts) {
       const exchange = topicExchange(topic, transcript);
-      const fact = exchange && confirmedDetail(topic, exchange, detail, session.expectedMedications);
+      const fact = exchange
+        ? confirmedDetail(topic, exchange, detail, session.expectedMedications)
+        : volunteeredDetail(topic, transcript, detail, session.expectedMedications);
       if (fact) confirmed.set(topic, fact);
     }
     send({
@@ -163,9 +172,10 @@ export function attachDirector(
     if ((turn.order ?? 0) < previousOrder) return;
     lastElderItem = itemId;
     lastActivityAt = performance.now();
+    nudgedDuringSilence = false;
     queueReply(turn.transcript === undefined
       ? "The elder's transcript is late. Listen to her latest audio in the conversation and respond briefly."
-      : "Respond briefly to what the elder just said. Confirm key facts as needed and continue the check-in.", true);
+      : "Respond briefly to what the elder just said. Acknowledge clear answers and continue the check-in.", true);
   }
 
   function elderText(): string {
@@ -180,7 +190,7 @@ export function attachDirector(
     if (allowed) {
       replyToTool(callId, reason === "completed" ? "The app will handle the closing recap." : "Ending accepted.");
     } else {
-      const instruction = `Not finished. ${nextInstruction(state)}`;
+      const instruction = `Not finished. ${nextInstruction(state, getTranscript())}`;
       replyToTool(callId, instruction);
       queueReply(instruction);
     }
@@ -194,38 +204,21 @@ export function attachDirector(
     }
 
     const transcript = getTranscript();
-    const asked = hasAskedTopic(topic.id, transcript);
-    if (!asked && lastRejectedTopic !== topic.id) {
-      lastRejectedTopic = topic.id;
+    const supported = hasAskedTopic(topic.id, transcript) ||
+      (outcome !== "unclear" && Boolean(volunteeredDetail(topic.id, transcript, detail, session.expectedMedications)));
+    if (!supported && !rejectedTopics.has(topic.id)) {
+      rejectedTopics.add(topic.id);
       const instruction = `Ask now: "${topic.hint}"`;
       replyToTool(callId, instruction);
       queueReply(instruction);
       log("topic rejected", { topic: topic.id });
       return;
     }
-    lastRejectedTopic = undefined;
-
-    let instruction: string;
-    if (!asked) {
-      // Stop the loop on a repeated tool call. Without a question, there is no fact to recap.
-      state = coverTopic(state, topic.id);
-      instruction = `Moving on without a confirmed fact. ${nextInstruction(state)}`;
-    } else if (outcome === "unclear") {
-      const exchange = topicExchange(topic.id, transcript);
-      const { state: updated, result } = recordUnclearAnswer(state, topic.id, lastElderItem ?? exchange?.answer.itemId);
-      state = updated;
-      if (result === "unchanged") {
-        replyToTool(callId, "No change. Wait for a new answer before reporting another unclear turn.");
-        return;
-      }
-      instruction = result === "retry"
-        ? `One answer was unclear. Ask it once more in simpler words (${topic.hint}).`
-        : `The answer is still unclear after two tries. Acknowledge it briefly and move on. ${nextInstruction(state)}`;
-    } else {
-      reportedFacts.set(topic.id, detail);
-      state = coverTopic(state, topic.id);
-      instruction = `Topic covered. ${nextInstruction(state)}`;
-    }
+    const confirmed = supported && outcome !== "unclear";
+    if (confirmed) reportedFacts.set(topic.id, detail);
+    state = coverTopic(state, topic.id);
+    const result = confirmed ? "Topic covered." : "Moving on without a confirmed fact. Do not ask that question again.";
+    const instruction = `${result} ${nextInstruction(state, transcript)}`;
     replyToTool(callId, instruction);
     queueReply(instruction);
     log("topic result", { topic: topic.id, outcome });
@@ -277,15 +270,14 @@ export function attachDirector(
           queuedReply = undefined;
           respond(instruction);
           nextAt = requestedUntil ?? Infinity;
-        } else if (lastActivityAt !== undefined) {
+        } else if (lastActivityAt !== undefined && !nudgedDuringSilence) {
           const silenceAt = lastActivityAt + SILENCE_INTERVAL_MS;
           // Give pending transcripts at most one additional transcription window.
           const guardAt = nextAt === Infinity ? silenceAt : silenceAt + transcriptWaitMs;
           if (!queuedReply && now >= guardAt) {
-            lastActivityAt = now;
-            state = { ...state, rebounds: state.rebounds + 1 };
-            respond(silenceInstruction(state), true);
-            log("silence guard", { count: state.rebounds });
+            nudgedDuringSilence = true;
+            respond('Say exactly "คุณยายคะ ดิฉันยังอยู่ตรงนี้นะคะ" once, then wait silently. Ask no questions.', true);
+            log("silence guard");
             nextAt = Math.min(nextAt, requestedUntil ?? Infinity);
           } else if (!queuedReply) {
             nextAt = Math.min(nextAt, guardAt);
@@ -338,10 +330,6 @@ export function attachDirector(
           break;
         }
         if (status !== "completed" || !id || cleared.has(id)) break;
-        if (!metadata?.director_rebound && state.rebounds > 0) {
-          state = { ...state, rebounds: 0 };
-          log("normal reply reset rebounds");
-        }
         for (const item of output ?? []) {
           if (item.type === "function_call") handleTool(item);
         }
