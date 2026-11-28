@@ -47,6 +47,7 @@ def init_db(db: sqlite3.Connection | None = None) -> None:
       id TEXT PRIMARY KEY, elder_id TEXT NOT NULL REFERENCES elders(id),
       name TEXT NOT NULL, relation TEXT NOT NULL, channel TEXT NOT NULL,
       handle TEXT NOT NULL, digest_consent INTEGER NOT NULL,
+      daily_digest_consent INTEGER NOT NULL DEFAULT 0,
       dashboard_access INTEGER NOT NULL, summary_access INTEGER NOT NULL,
       medication_access INTEGER NOT NULL, mood_access INTEGER NOT NULL,
       flags_access INTEGER NOT NULL, transcript_access INTEGER NOT NULL,
@@ -87,6 +88,9 @@ def init_db(db: sqlite3.Connection | None = None) -> None:
       contacted_at TEXT NOT NULL, caregiver_id TEXT
     );
     """)
+    family_columns = {row["name"] for row in db.execute("PRAGMA table_info(family_contacts)")}
+    if "daily_digest_consent" not in family_columns:
+        db.execute("ALTER TABLE family_contacts ADD COLUMN daily_digest_consent INTEGER NOT NULL DEFAULT 0")
     db.commit()
     if own:
         db.close()
@@ -132,14 +136,17 @@ def seed_demo(reset: bool = True) -> None:
 
     # The elder's daughter has full family-dashboard permissions; other relatives have narrower access.
     for contact in [
-      ("daughter_somsri", "somsri", "นิดา", "daughter", "line", "@nida.demo", 1,1,1,1,1,1,0),
-      ("son_somsri", "somsri", "สมชาย", "son", "line", "@somchai.demo", 0,1,1,0,1,1,0),
-      ("daughter_lamduan", "lamduan", "วราภรณ์", "daughter", "line", "@wora.demo", 1,1,1,1,1,1,1),
-      ("son_mali", "mali", "เอกชัย", "son", "line", "@ake.demo", 1,1,1,1,1,1,0),
+      ("daughter_somsri", "somsri", "นิดา", "daughter", "line", "@nida.demo", 1,1,1,1,1,1,1,0),
+      ("son_somsri", "somsri", "สมชาย", "son", "line", "@somchai.demo", 0,0,1,1,0,1,1,0),
+      ("daughter_lamduan", "lamduan", "วราภรณ์", "daughter", "line", "@wora.demo", 1,1,1,1,1,1,1,1),
+      ("son_mali", "mali", "เอกชัย", "son", "line", "@ake.demo", 1,0,1,1,1,1,1,0),
     ]:
-        cid,eid,name,relation,channel,handle,digest,dash,summary,meds,mood,flags,transcript=contact
-        db.execute("INSERT INTO family_contacts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-          (cid,eid,name,relation,channel,handle,digest,dash,summary,meds,mood,flags,transcript,now))
+        cid,eid,name,relation,channel,handle,digest,daily,dash,summary,meds,mood,flags,transcript=contact
+        db.execute("""INSERT INTO family_contacts
+          (id,elder_id,name,relation,channel,handle,digest_consent,daily_digest_consent,
+           dashboard_access,summary_access,medication_access,mood_access,flags_access,transcript_access,consent_updated_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+          (cid,eid,name,relation,channel,handle,digest,daily,dash,summary,meds,mood,flags,transcript,now))
 
     meds_by_elder = {
       "somsri": [("amlodipine", "Amlodipine", "1 เม็ด หลังอาหารเย็น", ["18:00"], 7), ("metformin", "Metformin", "1 เม็ด หลังอาหารเช้า", ["08:00"], 23)],
