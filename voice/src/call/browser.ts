@@ -14,7 +14,7 @@ const resultPanel = document.querySelector<HTMLElement>("#result")!;
 const debug = new URLSearchParams(window.location.search).get("debug") === "1";
 const diagnostics = createCallDiagnostics();
 
-type Session = { value: string; callId: string; elderId: string; expectedMedications: string[]; instructions: string; memoryEnabled: boolean };
+type Session = { value: string; callId: string; elderId: string; expectedMedications: string[]; instructions: string; memoryEnabled: boolean; quickReplies: boolean };
 type PendingCall = { callId: string; elderId: string; startedAt: string; transcript: TranscriptTurn[]; endReason: CallEndReason };
 type Call = {
   session: Session;
@@ -121,8 +121,11 @@ async function startCall() {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
     });
     diagnostics.setSource("mic", microphone);
-    const fresh = new URLSearchParams(window.location.search).get("fresh") === "1";
-    const response = await fetch(fresh ? "/browser/session?fresh=1" : "/browser/session", {
+    const options = new URLSearchParams(window.location.search);
+    const sessionUrl = new URL("/browser/session", window.location.origin);
+    if (options.get("fresh") === "1") sessionUrl.searchParams.set("fresh", "1");
+    if (options.get("pace") === "fast") sessionUrl.searchParams.set("pace", "fast");
+    const response = await fetch(sessionUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: "{}",
@@ -131,6 +134,7 @@ async function startCall() {
     if (!response.ok) throw new Error("Could not start a Realtime session. Check the voice server configuration.");
     const session: Session = await response.json();
     diagnostics.showMemory(session.memoryEnabled);
+    diagnostics.showReplyPace(session.quickReplies);
     const peer = new RTCPeerConnection();
     const current: Call = { session, peer, microphone, startedAt: new Date().toISOString(), events: [] };
     active = call = current;
@@ -145,6 +149,8 @@ async function startCall() {
     const channel = peer.createDataChannel("oai-events");
     const director = attachDirector(channel, session, (reason) => void endCall(current, reason), (decision, detail) => {
       diagnostics.showDirector(director.progress(), decision);
+      if (decision === "reply sent") diagnostics.noteReplyRequested();
+      if (decision === "ignored noise" && typeof detail === "string") diagnostics.ignoreTurnTiming(detail);
       if (debug) console.debug("Call director", decision, detail);
     }, () => collectTranscript(current.events));
     current.stopDirector = director.stop;

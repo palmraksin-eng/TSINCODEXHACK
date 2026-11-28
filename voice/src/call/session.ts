@@ -7,7 +7,7 @@ import { createDirectorState, END_REASONS } from "./director.js";
 
 const transcriptionPrompt = "Thai conversation with an elderly woman about her health, medicines (amlodipine, metformin), mood and hospital appointments. May include some English.";
 
-export async function createBrowserSession(fresh = false) {
+export async function createBrowserSession(fresh = false, quickReplies = false) {
   const { default: OpenAI } = await import("openai");
   const client = new OpenAI({ apiKey: requireEnv("OPENAI_API_KEY") });
   const model = process.env.OPENAI_TRANSCRIBE_MODEL?.trim() || "gpt-live-transcribe";
@@ -31,7 +31,7 @@ export async function createBrowserSession(fresh = false) {
           noise_reduction: { type: "near_field" },
           turn_detection: {
             type: "semantic_vad",
-            eagerness: "low",
+            eagerness: quickReplies ? "medium" : "low",
             // The browser requests replies after checking the elder's transcript.
             interrupt_response: false,
             create_response: false,
@@ -67,5 +67,5 @@ export async function createBrowserSession(fresh = false) {
     },
   });
 
-  return { value: secret.value, callId: randomUUID(), elderId: elder.id, expectedMedications, instructions, memoryEnabled: Boolean(memory) };
+  return { value: secret.value, callId: randomUUID(), elderId: elder.id, expectedMedications, instructions, memoryEnabled: Boolean(memory), quickReplies };
 }

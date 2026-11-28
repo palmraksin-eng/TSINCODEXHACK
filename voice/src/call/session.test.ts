@@ -86,3 +86,15 @@ test("a fresh session never reads or includes recent-call memory", async () => {
     readMemory.mockRestore();
   }
 });
+
+test("fast pace detects the end of a turn sooner while the director stays in control", async () => {
+  const session = await createBrowserSession(true, true);
+  expect(session.quickReplies).toBe(true);
+  const request = JSON.parse(send.mock.calls[0][1]?.body as string);
+  expect(request.session.audio.input.turn_detection).toEqual({
+    type: "semantic_vad",
+    eagerness: "medium",
+    interrupt_response: false,
+    create_response: false,
+  });
+});

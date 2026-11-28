@@ -6,7 +6,7 @@ import { OPENING_GREETING } from "./instructions.js";
 
 afterEach(() => vi.useRealTimers());
 
-function mockDirector() {
+function mockDirector(quickReplies = false) {
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
   const send = vi.fn<(event: string) => void>();
   const end = vi.fn();
@@ -14,7 +14,7 @@ function mockDirector() {
   const transcript: TranscriptTurn[] = [];
   const director = attachDirector(
     { readyState: "open", send } as unknown as RTCDataChannel,
-    { expectedMedications: ["Amlodipine"], instructions: "Original instructions." },
+    { expectedMedications: ["Amlodipine"], instructions: "Original instructions.", quickReplies },
     end,
     log,
     () => transcript,
@@ -94,6 +94,18 @@ test("replies after 1.2 seconds if the transcript is late and does not reply twi
   expect(call.sent()).toHaveLength(0);
   await vi.advanceTimersByTimeAsync(1);
   expect(call.sent()).toHaveLength(1);
+  expect(call.sent()[0].response.instructions).toContain("transcript is late");
+  call.receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "elder", transcript: "สะดวกค่ะ" });
+  expect(call.sent()).toHaveLength(1);
+  call.stop();
+});
+
+test("fast pace replies after 450 ms and handles the late transcript without a second request", async () => {
+  const call = mockDirector(true);
+  call.receive({ type: "input_audio_buffer.speech_stopped", item_id: "elder" });
+  await vi.advanceTimersByTimeAsync(449);
+  expect(call.sent()).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(1);
   expect(call.sent()[0].response.instructions).toContain("transcript is late");
   call.receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "elder", transcript: "สะดวกค่ะ" });
   expect(call.sent()).toHaveLength(1);

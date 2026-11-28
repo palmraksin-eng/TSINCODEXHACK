@@ -109,6 +109,8 @@ export function createCallDiagnostics() {
   const lastResponse = document.querySelector("#last-response")!;
   const endReason = document.querySelector("#end-reason")!;
   const memoryState = document.querySelector("#memory-state")!;
+  const replyPace = document.querySelector("#reply-pace")!;
+  const replyTiming = document.querySelector("#reply-timing")!;
   const lastError = document.querySelector("#last-error")!;
   const nextTopic = document.querySelector("#next-topic")!;
   const covered = document.querySelector("#covered-topics")!;
@@ -121,6 +123,7 @@ export function createCallDiagnostics() {
     hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: false,
   });
   let running = false;
+  let pendingTiming: { itemId: string; stoppedAt: number; requestedAt?: number } | undefined;
   let playingResponse: string | undefined;
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -161,6 +164,9 @@ export function createCallDiagnostics() {
     lastResponse.textContent = "No response yet.";
     endReason.textContent = "—";
     memoryState.textContent = "off";
+    replyPace.textContent = "Standard";
+    replyTiming.textContent = "—";
+    pendingTiming = undefined;
     lastError.textContent = "None.";
     nextTopic.textContent = "—";
     covered.textContent = "None";
@@ -195,14 +201,24 @@ export function createCallDiagnostics() {
     switch (event.type) {
       case "input_audio_buffer.speech_started":
         if (running) setLight("elder", true, now);
+        pendingTiming = undefined;
         break;
       case "input_audio_buffer.speech_stopped":
-        if (running) setLight("elder", false, now);
+        if (running) {
+          setLight("elder", false, now);
+          pendingTiming = { itemId: event.item_id, stoppedAt: performance.now() };
+        }
         break;
       case "output_audio_buffer.started":
         if (running) {
           playingResponse = event.response_id;
           setLight("ai", true, now);
+          if (pendingTiming?.requestedAt !== undefined) {
+            const { stoppedAt, requestedAt } = pendingTiming;
+            const audioAt = performance.now();
+            replyTiming.textContent = `${Math.round(audioAt - stoppedAt)} ms total (${Math.round(requestedAt - stoppedAt)} ms before request, ${Math.round(audioAt - requestedAt)} ms from request to audio)`;
+            pendingTiming = undefined;
+          }
         }
         break;
       case "output_audio_buffer.cleared":
@@ -242,5 +258,17 @@ export function createCallDiagnostics() {
     memoryState.textContent = enabled ? "on" : "off";
   }
 
-  return { start, stop, observe, showDirector, showEndReason, showMemory, setSource: meter.setSource };
+  function showReplyPace(fast: boolean) {
+    replyPace.textContent = fast ? "Fast" : "Standard";
+  }
+
+  function noteReplyRequested() {
+    if (pendingTiming) pendingTiming.requestedAt ??= performance.now();
+  }
+
+  function ignoreTurnTiming(itemId: string) {
+    if (pendingTiming?.itemId === itemId) pendingTiming = undefined;
+  }
+
+  return { start, stop, observe, showDirector, showEndReason, showMemory, showReplyPace, noteReplyRequested, ignoreTurnTiming, setSource: meter.setSource };
 }

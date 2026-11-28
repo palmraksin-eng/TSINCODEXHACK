@@ -18,11 +18,10 @@ import {
 } from "./director.js";
 import { OPENING_GREETING } from "./instructions.js";
 
-type DirectorSession = { expectedMedications: string[]; instructions: string };
+type DirectorSession = { expectedMedications: string[]; instructions: string; quickReplies?: boolean };
 type ElderTurn = { order?: number; deadline?: number; transcript?: string; resolved?: boolean };
 export type DirectorProgress = { next?: string; covered: string[]; closing: boolean };
 
-const TRANSCRIPT_WAIT_MS = 1200;
 const RESPONSE_ACK_WAIT_MS = 2500;
 
 export function attachDirector(
@@ -32,6 +31,7 @@ export function attachDirector(
   log: (decision: string, detail?: unknown) => void,
   getTranscript: () => readonly TranscriptTurn[],
 ) {
+  const transcriptWaitMs = session.quickReplies ? 450 : 1200;
   const initialState = createDirectorState(session.expectedMedications);
   let state = initialState;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -280,7 +280,7 @@ export function attachDirector(
         } else if (lastActivityAt !== undefined) {
           const silenceAt = lastActivityAt + SILENCE_INTERVAL_MS;
           // Give pending transcripts at most one additional transcription window.
-          const guardAt = nextAt === Infinity ? silenceAt : silenceAt + TRANSCRIPT_WAIT_MS;
+          const guardAt = nextAt === Infinity ? silenceAt : silenceAt + transcriptWaitMs;
           if (!queuedReply && now >= guardAt) {
             lastActivityAt = now;
             state = { ...state, rebounds: state.rebounds + 1 };
@@ -311,7 +311,7 @@ export function attachDirector(
         if (turn.order !== undefined) break;
         turn.order = ++turnOrder;
         elderTurns.set(event.item_id, turn);
-        if (turn.transcript === undefined) turn.deadline = performance.now() + TRANSCRIPT_WAIT_MS;
+        if (turn.transcript === undefined) turn.deadline = performance.now() + transcriptWaitMs;
         else resolveTurn(event.item_id, turn);
         break;
       }
