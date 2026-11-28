@@ -17,6 +17,26 @@ make simulate-next-day
 
 See [DEMO.md](DEMO.md) for a short walkthrough.
 
+## Run everything
+
+Install the API and speech-engine dependencies in `.venv` and install both npm projects if this is a fresh checkout.
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r engine/requirements.txt fastapi uvicorn httpx
+npm install
+npm --prefix frontend ci
+```
+
+Copy `.env.example` to `.env` if needed, set the OpenAI voice settings, and set `WEB_BASE_URL=http://127.0.0.1:8000` for voice ingest.
+
+```bash
+make seed
+make dev
+```
+
+In another terminal from the repo root, run `npm run dev:voice`. Open the [browser call](http://localhost:8081/call) and the [dashboard](http://127.0.0.1:3000). The Python API runs on port 8000.
+
 ## What's here
 
 - Care dashboard: shared triage queue, calls, mood trend, medication adherence, refill reminders, and open flags.

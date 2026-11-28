@@ -3,7 +3,7 @@ import { link, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CallRecordSchema, type CallRecord } from "@care/shared";
-import { consentSettings, elder } from "@care/shared/fixtures";
+import { elder } from "@care/shared/fixtures";
 import { z } from "zod";
 import { repoRoot } from "../env.js";
 import { guardEvidence } from "../evidence.js";
@@ -72,16 +72,14 @@ export async function finishCall(
   }
 
   const dashboard = process.env.WEB_BASE_URL?.trim();
-  // This demo has one fixture consent profile. Defer delivery if a summary category
-  // is private, since its content could also appear in the plain-language summary.
-  const { summary, mood, medication, issues, appointments } = consentSettings;
-  if (dashboard && summary && mood && medication && issues && appointments) {
-    const dashboardRecord = { ...record, transcript: consentSettings.transcript ? record.transcript : [] };
+  // The internal API needs the transcript for deterministic flags. Its family
+  // read endpoints enforce the elder's consent before returning any sections.
+  if (dashboard) {
     try {
       const response = await send(`${dashboard.replace(/\/+$/, "")}/api/calls`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(dashboardRecord),
+        body: JSON.stringify(record),
         signal: AbortSignal.timeout(5000),
       });
       if (!response.ok) console.warn(`Dashboard delivery failed with status ${response.status}; call saved locally.`);

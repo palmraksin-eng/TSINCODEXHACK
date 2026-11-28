@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from ser_engine import __version__ as ser_engine_version
 
 from backend.api import router
+from backend.calls.ingest import router as calls_router
 from backend.db import init_db
 
 @asynccontextmanager
@@ -14,6 +15,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Doo API", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
+app.include_router(calls_router, prefix=router.prefix)
 
 
 @app.get("/health")

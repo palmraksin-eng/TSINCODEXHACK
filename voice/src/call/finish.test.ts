@@ -42,8 +42,8 @@ test("uses the Thai call date, guards evidence and saves a valid local record", 
   expect(send).not.toHaveBeenCalled();
 });
 
-test("saves before attempting delivery and withholds the transcript from the dashboard", async () => {
-  vi.stubEnv("WEB_BASE_URL", "http://localhost:3000/");
+test("saves before delivering the full call to the internal Python API", async () => {
+  vi.stubEnv("WEB_BASE_URL", "http://127.0.0.1:8000/");
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 503 }));
   const result = await finishCall(input, {
@@ -53,15 +53,15 @@ test("saves before attempting delivery and withholds the transcript from the das
   });
 
   expect(send).toHaveBeenCalledExactlyOnceWith(
-    "http://localhost:3000/api/calls",
-    expect.objectContaining({ method: "POST", body: JSON.stringify({ ...result, transcript: [] }) }),
+    "http://127.0.0.1:8000/api/calls",
+    expect.objectContaining({ method: "POST", body: JSON.stringify(result) }),
   );
   expect(warn).toHaveBeenCalledOnce();
   expect(JSON.parse(await readFile(join(callsDirectory, "fixture-call.json"), "utf8")).transcript).toEqual(transcript);
 });
 
 test("retries reuse the saved record without extracting or posting again", async () => {
-  vi.stubEnv("WEB_BASE_URL", "http://localhost:3000");
+  vi.stubEnv("WEB_BASE_URL", "http://127.0.0.1:8000");
   const extract = vi.fn().mockResolvedValue(extraction);
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 201 }));
   const dependencies = { callsDirectory, extract, send };
