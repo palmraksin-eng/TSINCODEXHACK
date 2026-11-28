@@ -86,3 +86,12 @@ test("asks extraction to use the corrected mood even when the original mood was 
   expect(result.mood).toEqual(revised.mood);
   expect(result.summary).not.toContain("lonely");
 });
+
+test("supplies the local weekday for resolving relative appointment dates", async () => {
+  const send = vi.fn().mockResolvedValue(JSON.stringify(callRecords[5].extraction));
+
+  await extractCall({ ...input, callDate: "2026-11-28" }, send);
+  expect(send.mock.calls[0][0].instructions).toContain("2026-11-28 (Saturday)");
+  expect(send.mock.calls[0][0].instructions).toContain('"วันอังคารหน้า" and "next Tuesday"');
+  expect(JSON.parse(send.mock.calls[0][0].input)).toMatchObject({ callDate: "2026-11-28", callWeekday: "Saturday" });
+});

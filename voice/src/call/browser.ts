@@ -180,7 +180,10 @@ async function startCall() {
       clearTimeout(connectionTimeout);
       hangupButton.disabled = false;
       status.textContent = "Check-in in progress.";
-      current.timeout = setTimeout(() => void endCall(current), 4 * 60 * 1000);
+      current.timeout = setTimeout(() => {
+        if (director.progress().closing) current.timeout = setTimeout(() => void endCall(current), 15000);
+        else void endCall(current);
+      }, 4 * 60 * 1000);
       director.start();
     };
     channel.onclose = () => {

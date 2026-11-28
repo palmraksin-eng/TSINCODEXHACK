@@ -76,3 +76,15 @@ test("rejects corrected, non-adjacent, and non-confirmation statements from the 
     issues: [{ description: "Mild back pain", evidence: statement.text }],
   }, [garbled, statement, affirmation]).issues).toEqual([]);
 });
+
+test("replaces an appointment's bare affirmation with its confirmed question", () => {
+  const question = "มีนัดหมอวันอังคารใช่ไหมคะ";
+  const appointment = { what: "Doctor visit", whenText: "วันอังคาร", dateIso: null, evidence: "ใช่ค่ะ" };
+  const extracted = { ...extraction, appointments: [appointment] };
+  const yes = turn("elder", "ใช่ค่ะ");
+
+  expect(guardEvidence(extracted, [turn("ai", question), yes]).appointments)
+    .toEqual([{ ...appointment, evidence: question }]);
+  expect(guardEvidence(extracted, [yes]).appointments).toEqual([]);
+  expect(guardEvidence(extracted, [restatement, yes, turn("ai", question), yes]).appointments).toEqual([]);
+});

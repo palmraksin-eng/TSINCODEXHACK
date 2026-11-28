@@ -1,10 +1,10 @@
 import type { RealtimeClientEvent, RealtimeServerEvent, RealtimeConversationItemFunctionCall } from "openai/resources/realtime/realtime";
-import { advanceGreeting, canEnd, coverTopic, createDirectorState, MAX_REBOUNDS, nextInstruction, nextRebound, nextTopic, recordTopicAttempt, type ReboundTiming } from "./director.js";
+import { advanceGreeting, canEnd, closingInstruction, coverTopic, createDirectorState, MAX_REBOUNDS, nextInstruction, nextRebound, nextTopic, recordTopicAttempt, type ReboundTiming } from "./director.js";
 import { OPENING_GREETING } from "./instructions.js";
 
 type DirectorSession = { expectedMedications: string[]; instructions: string };
 type PendingDecline = { callId: string; itemId: string; until: number };
-export type DirectorProgress = { next?: string; covered: string[] };
+export type DirectorProgress = { next?: string; covered: string[]; closing: boolean };
 
 export function attachDirector(
   channel: RTCDataChannel,
@@ -16,6 +16,7 @@ export function attachDirector(
   let state = initialState;
   let timing: ReboundTiming = {};
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let closingTimeout: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let speaking = false;
   let generating: string | undefined;
@@ -25,6 +26,7 @@ export function attachDirector(
   let mostRecentResponse: string | undefined;
   let playing: string | undefined;
   let closing = false;
+  let recap: { responseId?: string } | undefined;
   let queuedInstruction: { text: string; questionOnly?: boolean } | undefined;
   let waitingForDecline: PendingDecline | undefined;
   let lastElderItem: string | undefined;
@@ -70,12 +72,41 @@ export function attachDirector(
     send({ type: "conversation.item.create", item: { type: "function_call_output", call_id: callId, output } });
   }
 
+  function finish() {
+    stop();
+    endCall();
+  }
+
+  function startRecap() {
+    recap = {};
+    queuedInstruction = undefined;
+    send({
+      type: "session.update",
+      session: { type: "realtime", audio: { input: { turn_detection: {
+        type: "semantic_vad", eagerness: "low", interrupt_response: false, create_response: false,
+      } } } },
+    });
+    send({
+      type: "response.create",
+      response: {
+        instructions: `${session.instructions}\nFor this response: ${closingInstruction(state)}`,
+        metadata: { director_closing: "1" },
+        tool_choice: "none",
+      },
+    });
+    closingTimeout = setTimeout(() => {
+      log("closing playback timeout");
+      finish();
+    }, 15000);
+    log("closing recap requested");
+  }
+
   function decideEnding(callId: string, reason: unknown) {
     const allowed = canEnd(state, reason, lastElderText);
+    if (allowed && reason !== "completed") closing = true;
     log(allowed ? "ending allowed" : "ending denied", reason);
     if (allowed) {
-      replyToTool(callId, "Ending accepted.");
-      closing = true;
+      replyToTool(callId, reason === "completed" ? "The app will handle the closing recap." : "Ending accepted.");
     } else {
       const instruction = `Not finished. ${nextInstruction(state)}`;
       replyToTool(callId, instruction);
@@ -86,7 +117,7 @@ export function attachDirector(
   function handleTool(item: RealtimeConversationItemFunctionCall) {
     const callId = item.call_id;
     if (!callId || answeredTools.has(callId) || waitingForDecline?.callId === callId) return;
-    let args: { topic?: unknown; reason?: unknown; action?: unknown } | null = null;
+    let args: { topic?: unknown; reason?: unknown; action?: unknown; detail?: unknown } | null = null;
     try {
       args = JSON.parse(item.arguments);
     } catch {
@@ -125,7 +156,8 @@ export function attachDirector(
       replyToTool(callId, instruction);
       log("topic turn", { topic: topic.id, result });
     } else if (item.name === "topic_done") {
-      const next = typeof args?.topic === "string" ? coverTopic(state, args.topic) : state;
+      const detail = typeof args?.detail === "string" ? args.detail : "";
+      const next = typeof args?.topic === "string" ? coverTopic(state, args.topic, detail) : state;
       const result = next === state ? "Topic unchanged." : "Topic covered.";
       state = next;
       log(result, { topic: args?.topic, remaining: state.remaining.map(({ id }) => id) });
@@ -144,7 +176,7 @@ export function attachDirector(
 
   function plan() {
     clearTimeout(timer);
-    if (stopped || speaking || generating || channel.readyState !== "open") return;
+    if (stopped || recap || speaking || generating || channel.readyState !== "open") return;
 
     const now = performance.now();
     if (waitingForDecline) {
@@ -160,8 +192,11 @@ export function attachDirector(
 
     if (playing) return;
     if (closing) {
-      stop();
-      endCall();
+      finish();
+      return;
+    }
+    if (canEnd(state, "completed", "")) {
+      startRecap();
       return;
     }
     if (queuedInstruction) {
@@ -222,12 +257,17 @@ export function attachDirector(
       case "response.created":
         mostRecentResponse = generating = event.response.id;
         if (event.response.metadata?.director_greeting) greetingResponse = event.response.id;
+        if (recap && event.response.metadata?.director_closing) recap.responseId = event.response.id;
         timing = { responseStartedAt: now };
         queuedInstruction = undefined;
         break;
       case "response.done": {
         const { id, status, output, metadata } = event.response;
         if (id === generating) generating = undefined;
+        if (recap) {
+          if (id && metadata?.director_closing) recap.responseId = id;
+          break;
+        }
         if (id && id === greetingResponse) greetingCompleted = status === "completed";
         if (status === "cancelled" && id === mostRecentResponse) {
           timing.interruptedAt = now;
@@ -253,6 +293,11 @@ export function attachDirector(
         break;
       case "output_audio_buffer.stopped":
         if (playing === event.response_id) playing = undefined;
+        if (recap?.responseId === event.response_id && !cleared.has(event.response_id)) {
+          log("closing audio finished");
+          finish();
+          return;
+        }
         if (event.response_id === greetingResponse && greetingCompleted &&
             state.greeting === "playing" && !cleared.has(event.response_id)) {
           state = advanceGreeting(state, "played");
@@ -293,6 +338,7 @@ export function attachDirector(
   function stop() {
     stopped = true;
     clearTimeout(timer);
+    clearTimeout(closingTimeout);
   }
 
   function progress(): DirectorProgress {
@@ -300,6 +346,7 @@ export function attachDirector(
       next: nextTopic(state)?.id,
       covered: initialState.remaining.filter(({ id }) => !state.remaining.some((topic) => topic.id === id))
         .map(({ id }) => id),
+      closing: closing || recap !== undefined,
     };
   }
 

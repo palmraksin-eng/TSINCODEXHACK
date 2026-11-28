@@ -48,8 +48,11 @@ test("configures Thai transcription and leaves automatic replies disabled during
     expect.objectContaining({
       name: "topic_done",
       parameters: expect.objectContaining({
-        properties: { topic: { type: "string", enum: expect.arrayContaining(["feeling", "medication:Amlodipine"]) } },
-        required: ["topic"],
+        properties: {
+          topic: { type: "string", enum: expect.arrayContaining(["feeling", "medication:Amlodipine"]) },
+          detail: expect.objectContaining({ type: "string" }),
+        },
+        required: ["topic", "detail"],
       }),
     }),
     expect.objectContaining({

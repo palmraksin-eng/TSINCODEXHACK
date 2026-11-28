@@ -8,10 +8,9 @@ function normalize(text: string): string {
   return text.toLowerCase().replace(/\s+/gu, " ").trim();
 }
 
-const affirmationStart = new RegExp(
-  `^(?:${[...AFFIRMATIONS].sort((a, b) => b.length - a.length).join("|")})(?:ค่ะ|คะ|ครับ|จ้ะ|จ้า)?(?=$|[\\s.!?,…])`,
-  "u",
-);
+const affirmationWord = `(?:${AFFIRMATIONS.join("|")})(?:ค่ะ|คะ|ครับ|จ้ะ|จ้า)?`;
+const affirmationStart = new RegExp(`^${affirmationWord}(?=$|[\\s.!?,…])`, "u");
+const affirmationOnly = new RegExp(`^${affirmationWord}(?:[\\s.!?,…]+${affirmationWord})*[\\s.!?,…]*$`, "u");
 const correction = /\b(?:no|not|but|actually|wrong)\b|ไม่ใช่|ไม่ถูก|ไม่ได้|แต่/u;
 const confirmationQuestion = /(?:ใช่(?:ไหม|มั้ย)|ถูก(?:ไหม|มั้ย)|หรือเปล่า)(?:ค่ะ|คะ|ครับ)?[\s.!?…]*$|(?:\b(?:is that (?:right|correct)|did i get that right)|,\s*(?:right|correct))\s*\?$/u;
 
@@ -21,32 +20,48 @@ export function isAffirmation(text: string): boolean {
 }
 
 export function guardEvidence(extraction: CallExtraction, transcript: TranscriptTurn[]): CallExtraction {
+  const confirmations: { question: string; reply: string }[] = [];
   const evidenceLines = transcript.flatMap(({ speaker, text }, index) => {
     const line = normalize(text);
     const reply = transcript[index + 1];
-    if (speaker === "elder" || (reply?.speaker === "elder" && confirmationQuestion.test(line) && isAffirmation(reply.text))) {
+    if (speaker === "elder") return affirmationOnly.test(line) ? [] : [line];
+    if (reply?.speaker === "elder" && confirmationQuestion.test(line) && isAffirmation(reply.text)) {
+      confirmations.push({ question: text, reply: normalize(reply.text) });
       return [line];
     }
     return [];
   });
 
-  const hasEvidence = (evidence: string | null) => {
+  const resolveEvidence = (evidence: string | null): string | null => {
     const quote = normalize(evidence ?? "");
-    return quote.length > 0 && evidenceLines.some((line) => line.includes(quote));
+    if (!quote) return null;
+    if (!affirmationOnly.test(quote)) return evidenceLines.some((line) => line.includes(quote)) ? evidence : null;
+
+    const bare = (text: string) => text.replace(/[.!?,…]/gu, "").replace(/\s+/gu, "");
+    const matches = new Set(confirmations
+      .filter(({ reply }) => bare(reply) === bare(quote))
+      .map(({ question }) => question));
+    // A bare yes cannot identify which fact was confirmed when multiple distinct questions match it.
+    return matches.size === 1 ? (matches.values().next().value ?? null) : null;
   };
-  const hasMoodEvidence = hasEvidence(extraction.mood.evidence);
+  const moodEvidence = resolveEvidence(extraction.mood.evidence);
+  const withEvidence = <T extends { evidence: string }>(entry: T) => {
+    const evidence = resolveEvidence(entry.evidence);
+    return evidence ? [{ ...entry, evidence }] : [];
+  };
 
   return {
     ...extraction,
-    medication: extraction.medication.map((entry) =>
-      hasEvidence(entry.evidence) ? entry : { ...entry, status: "unclear", evidence: null },
-    ),
+    medication: extraction.medication.map((entry) => {
+      const evidence = resolveEvidence(entry.evidence);
+      return { ...entry, status: evidence ? entry.status : "unclear", evidence };
+    }),
     mood: {
       ...extraction.mood,
-      score: hasMoodEvidence ? extraction.mood.score : null,
-      evidence: hasMoodEvidence ? extraction.mood.evidence : null,
+      score: moodEvidence ? extraction.mood.score : null,
+      evidence: moodEvidence,
     },
-    issues: extraction.issues.filter(({ evidence }) => hasEvidence(evidence)),
-    appointments: extraction.appointments.filter(({ evidence }) => hasEvidence(evidence)),
+    issues: extraction.issues.flatMap(withEvidence),
+    appointments: extraction.appointments.flatMap(withEvidence),
   };
 }

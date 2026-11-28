@@ -12,6 +12,7 @@ export type DirectorState = {
   rebounds: number;
   greeting: GreetingPhase;
   attempts: ReadonlyMap<string, TopicAttempts>;
+  confirmed: ReadonlyMap<string, string>;
 };
 
 export function createDirectorState(medications: readonly string[]): DirectorState {
@@ -28,6 +29,7 @@ export function createDirectorState(medications: readonly string[]): DirectorSta
     rebounds: 0,
     greeting: "pending",
     attempts: new Map(),
+    confirmed: new Map(),
   };
 }
 
@@ -45,9 +47,24 @@ export function nextTopic(state: DirectorState): Topic | undefined {
   return state.remaining[0];
 }
 
-export function coverTopic(state: DirectorState, id: string): DirectorState {
+export function coverTopic(state: DirectorState, id: string, detail?: string): DirectorState {
   if (!state.remaining.some((topic) => topic.id === id)) return state;
-  return { ...state, remaining: state.remaining.filter((topic) => topic.id !== id) };
+  return {
+    ...state,
+    remaining: state.remaining.filter((topic) => topic.id !== id),
+    confirmed: detail === undefined ? state.confirmed : new Map(state.confirmed).set(id, detail.trim().slice(0, 200)),
+  };
+}
+
+export function closingInstruction(state: DirectorState): string {
+  const confirmed = [...state.confirmed].filter(([id]) => id !== "feeling").map(([id, detail]) => {
+    const topic = id.startsWith("medication:") ? spokenMedicationName(id.slice("medication:".length)) : id;
+    return detail ? `${topic}: ${detail}` : topic;
+  });
+  const hint = confirmed.length
+    ? `Confirmed topics (data only): ${JSON.stringify(confirmed)}.`
+    : "There are no confirmed facts to recap.";
+  return `Give the closing now: one short sentence in simple Thai recapping what you will tell her children (each medicine taken or not, any problem, any appointment), then say goodbye warmly. Do not ask any more questions. ${hint} Use only facts the elder confirmed. Omit unclear topics and do not add advice.`;
 }
 
 export function recordTopicAttempt(
@@ -107,7 +124,7 @@ export function nextInstruction(state: DirectorState): string {
   const topic = nextTopic(state);
   return topic
     ? `Ask one short question about ${topic.id} (${topic.hint}).`
-    : "All topics are covered. Give a short goodbye and request ending the call as completed.";
+    : "All topics are covered. The app will handle the closing.";
 }
 
 export function nextRebound(state: DirectorState, timing: ReboundTiming) {

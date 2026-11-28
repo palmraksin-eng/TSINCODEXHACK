@@ -53,8 +53,11 @@ export async function createBrowserSession() {
         description: `Mark a topic after the elder confirms it. Valid topic IDs: ${topics.join(", ")}. Wait for the output before continuing.`,
         parameters: {
           type: "object",
-          properties: { topic: { type: "string", enum: topics } },
-          required: ["topic"],
+          properties: {
+            topic: { type: "string", enum: topics },
+            detail: { type: "string", description: "A short fact the elder confirmed, in simple Thai." },
+          },
+          required: ["topic", "detail"],
           additionalProperties: false,
         },
       }, {

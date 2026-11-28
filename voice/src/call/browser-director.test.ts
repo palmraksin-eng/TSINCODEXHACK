@@ -173,3 +173,55 @@ test("does not rebound during speech and stops after three unanswered rebounds",
   expect(sent()).toHaveLength(4);
   stop();
 });
+
+function completeTopics(call: ReturnType<typeof mockDirector>, includeEndTool = false) {
+  const topics = [
+    ["feeling", "สบายดีค่ะ"],
+    ["medication:Amlodipine", "ทานแล้ว"],
+    ["problems", "ไม่มีอาการปวด"],
+    ["appointments", "มีนัดวันอังคาร"],
+  ];
+  const output = topics.map(([topic, detail]) => ({
+    type: "function_call", call_id: topic, name: "topic_done", arguments: JSON.stringify({ topic, detail }),
+  }));
+  if (includeEndTool) {
+    output.push({ type: "function_call", call_id: "complete", name: "end_check_in", arguments: '{"reason":"completed"}' });
+  }
+  call.receive({ type: "response.created", response: { id: "last-check-in" } });
+  call.receive({ type: "output_audio_buffer.started", response_id: "last-check-in" });
+  call.receive({ type: "response.done", response: { id: "last-check-in", status: "completed", output } });
+}
+
+test("requests one app-driven recap and hangs up only after that response's playback", () => {
+  const call = mockDirector();
+  const { receive, sent, end } = call;
+  completeTopics(call, true);
+  expect(sent().filter(({ type }) => type === "response.create")).toHaveLength(0);
+  receive({ type: "output_audio_buffer.stopped", response_id: "last-check-in" });
+  expect(sent().filter(({ type }) => type === "response.create")).toHaveLength(1);
+  expect(sent().at(-1).response).toMatchObject({ metadata: { director_closing: "1" }, tool_choice: "none" });
+  expect(sent().at(-1).response.instructions).toContain("ยาความดัน: ทานแล้ว");
+  expect(sent().at(-1).response.instructions).toContain("มีนัดวันอังคาร");
+  expect(end).not.toHaveBeenCalled();
+
+  receive({ type: "response.created", response: { id: "recap", metadata: { director_closing: "1" } } });
+  receive({ type: "response.done", response: { id: "recap", status: "completed", output: [
+    { type: "function_call", call_id: "duplicate-end", name: "end_check_in", arguments: '{"reason":"completed"}' },
+  ] } });
+  receive({ type: "output_audio_buffer.stopped", response_id: "other" });
+  expect(end).not.toHaveBeenCalled();
+  expect(sent().some(({ item }) => item?.call_id === "duplicate-end")).toBe(false);
+  receive({ type: "output_audio_buffer.stopped", response_id: "recap" });
+  expect(end).toHaveBeenCalledOnce();
+});
+
+test("starts a recap when all topics are covered and times out if playback never finishes", async () => {
+  const call = mockDirector();
+  completeTopics(call);
+  call.receive({ type: "output_audio_buffer.stopped", response_id: "last-check-in" });
+  expect(call.sent().at(-1).response.metadata).toEqual({ director_closing: "1" });
+  await vi.advanceTimersByTimeAsync(14999);
+  expect(call.end).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(call.end).toHaveBeenCalledOnce();
+});

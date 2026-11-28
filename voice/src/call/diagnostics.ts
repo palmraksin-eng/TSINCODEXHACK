@@ -14,6 +14,21 @@ export function describeResponseEnd({ status, status_details }: RealtimeResponse
   return detail ? `${status ?? "unknown"} — ${detail}` : (status ?? "unknown");
 }
 
+export function createTokenCounter() {
+  const seen = new Set<string>();
+  let input = 0;
+  let output = 0;
+  return ({ id, usage }: RealtimeResponse, eventId: string) => {
+    const key = id ?? eventId;
+    if (usage && !seen.has(key)) {
+      seen.add(key);
+      input += usage.input_tokens ?? 0;
+      output += usage.output_tokens ?? 0;
+    }
+    return { input, output };
+  };
+}
+
 type MeterInput = "mic" | "ai";
 type Meter = {
   source: MediaStreamAudioSourceNode;
@@ -96,6 +111,10 @@ export function createCallDiagnostics() {
   const nextTopic = document.querySelector("#next-topic")!;
   const covered = document.querySelector("#covered-topics")!;
   const decision = document.querySelector("#director-decision")!;
+  const directorState = document.querySelector("#director-state")!;
+  const inputTokens = document.querySelector("#input-tokens")!;
+  const outputTokens = document.querySelector("#output-tokens")!;
+  let countTokens = createTokenCounter();
   const clock = new Intl.DateTimeFormat(undefined, {
     hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: false,
   });
@@ -142,6 +161,10 @@ export function createCallDiagnostics() {
     nextTopic.textContent = "—";
     covered.textContent = "None";
     decision.textContent = "—";
+    directorState.textContent = "—";
+    inputTokens.textContent = "0";
+    outputTokens.textContent = "0";
+    countTokens = createTokenCounter();
     meter.start();
   }
 
@@ -186,10 +209,14 @@ export function createCallDiagnostics() {
         }
         if (event.type === "output_audio_buffer.cleared") flashCutoff(now);
         break;
-      case "response.done":
+      case "response.done": {
         lastResponse.textContent = describeResponseEnd(event.response);
+        const { input, output } = countTokens(event.response, event.event_id);
+        inputTokens.textContent = input.toLocaleString();
+        outputTokens.textContent = output.toLocaleString();
         if (event.response.status === "cancelled" || event.response.status === "incomplete") flashCutoff(now);
         break;
+      }
       case "error":
         lastError.textContent = event.error.message;
         break;
@@ -197,6 +224,7 @@ export function createCallDiagnostics() {
   }
 
   function showDirector(progress: DirectorProgress, lastDecision?: string) {
+    directorState.textContent = progress.closing ? "Closing" : "Check-in";
     nextTopic.textContent = progress.next ?? "All topics covered";
     covered.textContent = progress.covered.join(", ") || "None";
     if (lastDecision) decision.textContent = lastDecision;
