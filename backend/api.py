@@ -10,6 +10,8 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
+from backend.care_plan import todays_plan as build_todays_plan
+from backend.config import triage_tier
 from backend.db import connect, json_load
 from backend.signals import elder_signals
 
@@ -94,9 +96,20 @@ def triage() -> list[dict[str, Any]]:
                 "elder": {"id": elder["id"], "name_th": elder["name_th"], "nickname_th": elder["nickname_th"],
                           "age": elder["age"], "province": elder["province"], "mode": elder["mode"]},
                 "contacted_today": contacted_today,
+                "tier": triage_tier(signals.score),
                 **signals.as_dict("caretaker"),
             })
         return sorted(result, key=lambda row: (-row["score"], row["elder"]["id"]))
+    finally:
+        db.close()
+
+
+@router.get("/todays-plan")
+def get_todays_plan() -> list[dict[str, Any]]:
+    """Return action-first cards using deterministic signal templates."""
+    db = connect()
+    try:
+        return build_todays_plan(db)
     finally:
         db.close()
 

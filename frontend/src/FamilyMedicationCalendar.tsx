@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { medicationDisplayName, useLanguage } from "./i18n";
+import { localizeDoseText, medicationDisplayName, useLanguage } from "./i18n";
 
 type DoseEvent = { scheduled_at: string; status: string };
 type Medication = { name: string; dose_text: string; times?: string[]; events?: DoseEvent[] };
@@ -93,7 +93,7 @@ export function FamilyMedicationCalendar({ medications }: { medications: Medicat
         {selectedEvents.length === 0 && <p className="muted">{t("calendarNoEvents")}</p>}
         {selectedEvents.map(({ medication, doses }) => <article className="calendar-medication" key={medication.name}>
           <strong>{medicationDisplayName(medication.name, language)}</strong>
-          <small>{medication.dose_text}</small>
+          <small>{localizeDoseText(medication.dose_text,language)}</small>
           {doses.map((dose, index) => <span className="calendar-dose" key={`${dose.time}-${index}`}><time>{dose.time || "—"}</time><b className={`dose-status status-${dose.status === "taken" ? "taken" : dose.status === "missed" ? "missed" : "unlogged"}`}>{t(statusCopy[dose.status === "taken" ? "taken" : dose.status === "missed" ? "missed" : "unlogged"])}</b></span>)}
         </article>)}
       </div>

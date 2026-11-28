@@ -174,7 +174,7 @@ body { background: #eef1e8; color: #2d372f; }
 .queue-row.is-contacted { background: #e4ecd9; border-color: #cbd8bc; }
 .queue-row:hover,.queue-row.selected { border-color: #9cab7f; box-shadow: 0 4px 14px #56654318; }
 .queue-row.selected { outline: 2px solid #c1cba9; outline-offset: 1px; }
-.queue-select { display: grid; grid-template-columns: 43px minmax(0,1fr) auto; gap: 10px; align-items: center; width: 100%; min-width: 0; border: 0; padding: 3px; text-align: left; background: transparent; color: inherit; font: inherit; }
+.queue-select { display: grid; grid-template-columns: 43px minmax(0,1fr); gap: 10px; align-items: center; width: 100%; min-width: 0; border: 0; padding: 3px; text-align: left; background: transparent; color: inherit; font: inherit; }
 .queue-select:hover { background: transparent; }
 .queue-contact { display: grid; justify-items: center; gap: 4px; min-width: 22px; color: #6d775f; cursor: pointer; }
 .queue-contact input,.contacted-detail input { width: 19px; height: 19px; margin: 0; accent-color: #78925e; cursor: pointer; }
@@ -264,6 +264,35 @@ details summary,.text-link { color: #627b50; }.family-summary pre { color: #424d
 .calendar-day.status-missed,.dose-status.status-missed { color: #a0473b; background: #f7e2da; border-color: #e7c0b5; }
 .calendar-day.status-partial { color: #92652b; background: #f8ebd1; border-color: #e9d4aa; }
 .calendar-day.status-unlogged,.dose-status.status-unlogged { color: #73796f; background: #eceee8; border-color: #d9ddd4; }
+.today-plan { grid-column: 1 / -1; min-width: 0; }
+.today-plan > .section-head { margin-bottom: 14px; }
+.today-plan > .section-head p.muted { margin: 7px 0 0; font-size: .8rem; }
+.plan-list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 13px; }
+.plan-card { min-width: 0; display: flex; flex-direction: column; padding: 17px; border: 1px solid #dce3d2; border-radius: 17px; background: linear-gradient(150deg,#f7f8f1,#fffefa 72%); box-shadow: 0 4px 14px #48583c0c; }
+.plan-card .eyebrow { margin-bottom: 6px; }.plan-card h2 { margin: 0 0 11px; font-size: 1.05rem; }
+.plan-action { margin: 0 0 7px; color: #39483a; font-size: .85rem; font-weight: 700; line-height: 1.5; }
+.plan-explanation { margin: 0 0 12px; color: #6d776b; font-size: .78rem; line-height: 1.5; }
+.plan-topics { margin-top: auto; color: #6b7664; font-size: .7rem; line-height: 1.5; }
+.plan-topics strong { color: #526447; }
+.plan-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.plan-actions button { padding: .55rem .65rem; font-size: .7rem; }
+.plan-task-mark { margin: 9px 0 0; color: #587347; font-size: .68rem; }
+.modal-scrim { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 18px; background: #25312766; }
+.message-modal { width: min(560px,100%); display: grid; gap: 14px; padding: 22px; border: 1px solid #e0e5d8; border-radius: 18px; background: #fffefa; box-shadow: 0 20px 60px #26322640; }
+.message-modal h2 { margin: 0; font-size: 1.2rem; }.message-modal textarea { width: 100%; resize: vertical; padding: 12px; border: 1px solid #dce2d5; border-radius: 11px; background: #fbfcf7; color: #374337; font: inherit; font-size: .86rem; line-height: 1.55; }
+.message-modal > .solid { justify-self: end; }
+.mood-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 18px; margin: 8px 0 6px; color: #667165; font-size: .7rem; line-height: 1.4; }
+.mood-legend > span { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.mood-key { width: 9px; height: 9px; flex: 0 0 auto; border-radius: 50%; display: inline-block; }
+.mood-key.mood-positive { background: #86a964; }.mood-key.mood-usual { background: #dfa84f; }.mood-key.mood-concern { background: #cc6a58; }
+.queue-tier { margin-top: 17px; }
+.queue-tier-heading { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.queue-tier-heading h3 { margin: 0; color: #526447; font-size: .78rem; letter-spacing: 0; }
+.queue-tier-heading > span,.queue-tier-toggle > span { min-width: 24px; padding: 3px 8px; border-radius: 999px; background: #e7ebdf; color: #5d6d53; text-align: center; font-size: .67rem; font-weight: 700; }
+.queue-tier-toggle { width: 100%; display: flex; align-items: center; gap: 9px; padding: 10px 12px; border: 1px solid #dce2d4; border-radius: 12px; background: #eff1e8; color: #526447; text-align: left; }
+.queue-tier-toggle strong { font-size: .78rem; }.queue-tier-toggle small { margin-left: auto; color: #778173; font-size: .67rem; }.queue-tier-toggle b { font-size: 1rem; }
+.queue-tier-toggle:hover { border-color: #abb997; background: #e9ecdf; }
+.queue-tier .queue-list { margin-top: 8px; }
 @media (max-width: 980px) { .metric-strip { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 @media (max-width: 640px) {
   .metric-strip { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
@@ -271,9 +300,11 @@ details summary,.text-link { color: #627b50; }.family-summary pre { color: #424d
   .metric-glyph { width: 32px; height: 32px; font-size: 1.15rem; }
   .metric-tile strong { font-size: 1.2rem; }.metric-tile div span { font-size: .62rem; }
   .calendar-layout { grid-template-columns: 1fr; }.calendar-month,.calendar-day-details { padding: 11px; }.calendar-grid { gap: 4px; }
+  .plan-list { grid-template-columns: 1fr; }.plan-card { padding: 14px; }.plan-actions button { flex: 1 1 calc(50% - 7px); }
+  .mood-legend { gap: 6px 12px; }.mood-legend > span { white-space: normal; }
   .topbar { background: #fbfbf7; }
   .family-tabs { width: 100%; }.family-tabs button { flex: 1; white-space: normal; }
-  .queue-row { padding: 7px; gap: 5px; }.queue-select { grid-template-columns: 35px minmax(0,1fr) auto; gap: 6px; }.queue-select .avatar { width: 34px; height: 34px; font-size: 1rem; }
+  .queue-row { padding: 7px; gap: 5px; }.queue-select { grid-template-columns: 35px minmax(0,1fr); gap: 6px; }.queue-select .avatar { width: 34px; height: 34px; font-size: 1rem; }
   .queue-contact span { max-width: 62px; font-size: .56rem; }
   .head-actions { width: 100%; }.head-actions button,.head-actions label { flex: 1; justify-content: center; }
 }

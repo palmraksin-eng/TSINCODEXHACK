@@ -56,7 +56,13 @@ class Signals:
     generated_flags: list[dict[str, Any]] = field(default_factory=list)
 
     def reason_texts(self, view: str = "caretaker", limit: int = 3) -> list[str]:
-        return [reason.for_view(view) for reason in self.reasons[:limit]]
+        reasons = self.reasons
+        contact_reason = next((reason for reason in reasons if reason.code == "human_contact"), None)
+        other_reasons = [reason for reason in reasons if reason.code != "human_contact"]
+        days_without_contact = contact_reason.score // WEIGHTS["days_since_human_contact"] if contact_reason else 0
+        if contact_reason and other_reasons and days_without_contact < 7:
+            reasons = other_reasons
+        return [reason.for_view(view) for reason in reasons[:limit]]
 
     def as_dict(self, view: str = "caretaker") -> dict[str, Any]:
         stored_flags = []
@@ -127,7 +133,8 @@ def priority(inputs: dict[str, Any]) -> Signals:
     watch = [a for a in alerts if a.get("severity") == "watch"]
     for item in watch:
         reason = str(item.get("reason", "An open care flag needs follow-up"))
-        reasons.append(Reason("open_watch_alert", reason,
+        code = {"fall": "fall_reported", "refill": "refill_due"}.get(item.get("kind"), "open_watch_alert")
+        reasons.append(Reason(code, reason,
                               "There is something the family may want to check on", WEIGHTS["open_watch_alert"]))
         score += WEIGHTS["open_watch_alert"]
 
@@ -185,6 +192,11 @@ def priority(inputs: dict[str, Any]) -> Signals:
                               f"It has been {days} days since someone in the care team checked in", points))
         score += points
 
+    refill_days = inputs.get("refill_days_remaining")
+    if refill_days is not None and int(refill_days) <= 7 and not any(r.code == "refill_due" for r in reasons):
+        reasons.append(Reason("refill_due", f"Medicine supply may run low in {max(0, int(refill_days))} days",
+                              "A medicine refill may be due soon", 0))
+
     reasons.sort(key=lambda r: (-r.score, r.code))
     state = "needs_attention" if urgent else "worth_a_call" if score >= 15 else "doing_well"
     return Signals(elder_id, score, state, reasons, alerts, [], low_mood_days, missed_doses,
@@ -231,6 +243,11 @@ def elder_signals(elder_id: str, db: Any | None = None) -> Signals:
             streak += 1
         last_contact = db.execute("SELECT MAX(contacted_at) ts FROM human_contacts WHERE elder_id=?", (elder_id,)).fetchone()["ts"]
         days_since = (date.today() - date.fromisoformat(str(last_contact)[:10])).days if last_contact else 5
+        refill_days_values = []
+        for med in db.execute("SELECT pills_remaining,times_json FROM medications WHERE elder_id=? AND active=1", (elder_id,)):
+            doses_per_day = max(1, len(json.loads(med["times_json"] or "[]")))
+            refill_days_values.append((max(0, int(med["pills_remaining"])) + doses_per_day - 1) // doses_per_day)
+        refill_days = min(refill_days_values) if refill_days_values else None
         followup = db.execute("SELECT 1 FROM alerts WHERE elder_id=? AND kind='screening_follow_up' AND resolved_at IS NULL LIMIT 1", (elder_id,)).fetchone()
         return priority({
             "elder_id": elder_id, "open_alerts": alerts,
@@ -238,6 +255,7 @@ def elder_signals(elder_id: str, db: Any | None = None) -> Signals:
             "missed_call_streak": streak, "missed_doses_3d": missed_doses,
             "low_mood_days": low_days, "screening_follow_up": bool(followup),
             "pending_referral": False, "days_since_human_contact": days_since,
+            "refill_days_remaining": refill_days,
         })
     finally:
         if close:

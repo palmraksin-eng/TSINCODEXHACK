@@ -20,3 +20,11 @@
 - Visual direction uses an original dark dashboard with high-contrast metric cards and Doo's own accent color; WHOOP's at-a-glance hierarchy informed the layout.
 - Added `README.md` and `DEMO.md` as the run guide and quick walkthrough.
 - Checks: `make test` passes (11 engine tests and 9 backend tests); frontend production build passes; `make simulate-next-day` is idempotent on repeated runs; `make seed` restores the initial story.
+
+## Care dashboard action plan and triage tiers — 2026-11-28
+
+- Replaced the caretaker's metric-first view with a Today’s plan section that builds up to three next steps from the shared signal reason codes. The suggested call topics travel with the browser-call URL; family messages and volunteer visit requests are clearly mocked.
+- Kept action and explanation copy deterministic by default, with optional wording-only OpenAI polish guarded so it cannot change facts.
+- Grouped the caretaker queue into Contact today, Keep an eye on, and Doing fine using shared score thresholds. The queue hides numeric scores, collapses the Doing fine list, and suppresses short no-contact reasons when another reason is present.
+- Added test coverage for the action-plan rules, configured tiers, and no-contact reason behavior.
+- Checks: `make test` passes (11 engine tests and 18 backend tests); `npm --prefix frontend run build` passes; `git diff --check` passes.
