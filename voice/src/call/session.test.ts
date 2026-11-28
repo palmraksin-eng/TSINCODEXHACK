@@ -1,0 +1,42 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { createBrowserSession } from "./session.js";
+
+const send = vi.fn<typeof fetch>();
+const greeting = "สวัสดีค่ะ คุณยาย ดิฉันเป็นผู้ช่วย AI ที่โทรมาแทนลูกๆ ของคุณยายนะคะ บทสนทนานี้จะถูกบันทึกเป็นข้อความให้ครอบครัวดูค่ะ ตอนนี้สะดวกคุยไหมคะ";
+
+beforeEach(() => {
+  vi.stubEnv("OPENAI_API_KEY", "synthetic-test-key");
+  vi.stubEnv("OPENAI_REALTIME_MODEL", "synthetic-realtime-model");
+  vi.stubEnv("OPENAI_REALTIME_VOICE", "synthetic-voice");
+  vi.stubEnv("OPENAI_TRANSCRIBE_MODEL", undefined);
+  vi.stubEnv("OPENAI_TRANSCRIBE_LANGUAGE", undefined);
+  send.mockReset().mockResolvedValue(Response.json({ value: "ek_synthetic" }));
+  vi.stubGlobal("fetch", send);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+test("configures Thai transcription and passes the exact caller greeting to Realtime", async () => {
+  await createBrowserSession();
+  const { session } = JSON.parse(send.mock.calls[0][1]?.body as string);
+  expect(session.audio.input.transcription).toEqual({
+    model: "gpt-live-transcribe",
+    language: "th",
+    prompt: "Thai conversation with an elderly woman about her health, medicines (amlodipine, metformin), mood and hospital appointments. May include some English.",
+  });
+  expect(session.instructions).toContain(`Open with exactly these words, then wait for her answer:\n"${greeting}"`);
+  expect(session.instructions).toContain("ค่ะ for statements and คะ for questions");
+  expect(session.instructions).toContain("ask the question again once in simpler words");
+  expect(session.instructions).toContain("in this demo scenario her family will be alerted right away");
+});
+
+test("uses environment overrides and omits the context prompt for unsupported models", async () => {
+  vi.stubEnv("OPENAI_TRANSCRIBE_MODEL", "gpt-realtime-whisper");
+  vi.stubEnv("OPENAI_TRANSCRIBE_LANGUAGE", "en");
+  await createBrowserSession();
+  const { session } = JSON.parse(send.mock.calls[0][1]?.body as string);
+  expect(session.audio.input.transcription).toEqual({ model: "gpt-realtime-whisper", language: "en" });
+});

@@ -35,6 +35,8 @@ test("extracts a validated reply with the configured model and context", async (
 
   await expect(extractCall(input, send)).resolves.toEqual(extraction);
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ model: "mock-model" }));
+  expect(send.mock.calls[0][0].instructions).toContain("Do not guess what a short or unclear answer means.");
+  expect(send.mock.calls[0][0].instructions).toContain("Medication was not discussed.");
   expect(JSON.parse(send.mock.calls[0][0].input)).toMatchObject({
     callDate: input.callDate,
     expectedMedications: elder.expectedMedications,

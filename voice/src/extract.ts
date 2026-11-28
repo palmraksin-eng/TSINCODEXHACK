@@ -18,6 +18,8 @@ All evidence must be an exact quote of the elder's words from one turn. Preserve
 Rate how the elder sounds in their own words on a 1 to 5 scale with a short reason. This is not a diagnosis. Use null if the score or evidence is unclear.
 Resolve dates relative to the supplied local call date when clear. Otherwise set dateIso to null and preserve the elder's wording in whenText.
 Write the summary in two or three plain English sentences for the family. Also write reasons in English. The transcript may mix Thai and English.
+Report only what was actually said. Do not guess what a short or unclear answer means.
+If an answer is unclear or a topic was not covered, say so plainly. For example: "Medication was not discussed."
 `.trim();
 
 async function createExtractionClient(): Promise<ExtractionClient> {
