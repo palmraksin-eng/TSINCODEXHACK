@@ -1,6 +1,6 @@
 # Doolae (ดูแล) demo walkthrough
 
-Follow the [setup in the README](README.md#try-the-demo). Open [Somsri’s family dashboard](http://127.0.0.1:3000/family/somsri) in one tab and the [care team dashboard](http://127.0.0.1:3000/care) in another. Both open in Thai. Use the top bar to switch to English.
+Follow the [setup in the README](README.md#quick-start). Open [Somsri’s family dashboard](http://127.0.0.1:3000/family/somsri) in one tab and the [care team dashboard](http://127.0.0.1:3000/care) in another. Both open in Thai. Use the top bar to switch to English.
 
 ## Seeded demo
 

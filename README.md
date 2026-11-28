@@ -1,33 +1,36 @@
 # Doolae (ดูแล)
 
+**Thai AI check-ins and elder-controlled updates that help families and local care teams share daily follow-up.**
+
+<!-- Add the PNG before enabling this image:
+![Doolae care team dashboard: Today’s plan and shared care queue](docs/screenshots/care-dashboard.png)
+-->
+
+**Demo video:** [Watch the demo](VIDEO_LINK_HERE)
+
 [![Demo checks](https://github.com/palmraksin-eng/TSINCODEXHACK/actions/workflows/checks.yml/badge.svg)](https://github.com/palmraksin-eng/TSINCODEXHACK/actions/workflows/checks.yml)
 
 Doolae helps siblings and local caregivers coordinate care for a Thai elder who lives alone. A Thai-first AI check-in captures what the elder says about their day, medicines, symptoms, and appointments. The family dashboard shows updates the elder has consented to share, and the care team sees a prioritized follow-up queue.
 
-## Try the demo
+## Quick start
 
-Use Node.js 22 LTS, Python 3.13, and Make. Run these commands from the repository root.
+Use Node.js 22 LTS, Python 3.13, and Make. Run these commands from a fresh checkout.
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r backend/requirements.txt
-npm ci
+.venv/bin/pip install -r engine/requirements.txt fastapi uvicorn httpx
+npm install
 npm --prefix frontend ci
+cp .env.example .env # add OPENAI_API_KEY for the live voice call
 make seed
 make dev
 ```
 
-Open the [family dashboard](http://127.0.0.1:3000/family/somsri) or the [care team dashboard](http://127.0.0.1:3000/care). The seeded demo includes eight fictional elders and fourteen days of call history. It runs without an OpenAI key. The **Simulate next day** button adds one synthetic day. `make seed` resets the local database, including recorded demo calls.
+Open the care team dashboard at <http://127.0.0.1:3000/care> and the family view at <http://127.0.0.1:3000/family/somsri>. For the live browser call, run `npm run dev:voice` in a second terminal, then open <http://localhost:8081/call>.
 
-### Optional live browser check-in
+The seeded demo includes eight fictional elders and fourteen days of call history. It runs without an OpenAI key. The **Simulate next day** button adds one synthetic day. `make seed` resets the local database, including recorded demo calls.
 
-Copy `.env.example` to `.env` and set `OPENAI_API_KEY`. The example contains the model and voice settings used for the demo. With `make dev` running, start the voice server in a second terminal:
-
-```bash
-npm run dev:voice
-```
-
-Open the [browser check-in](http://localhost:8081/call) and play the elder using fictional details. When the call is saved, refresh the family dashboard to see the new summary, medicine calendar entries, and daily digest. If you run `make dev API_PORT=8002`, set `WEB_BASE_URL=http://127.0.0.1:8002` in `.env` before starting voice.
+When the live call is saved, refresh the family dashboard to see the new summary, medicine calendar entries, and daily digest. If you run `make dev API_PORT=8002`, set `WEB_BASE_URL=http://127.0.0.1:8002` in `.env` before starting voice.
 
 See [DEMO.md](DEMO.md) for the walkthrough.
 
