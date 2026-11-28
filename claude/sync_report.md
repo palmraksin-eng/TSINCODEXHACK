@@ -60,3 +60,13 @@ The database change adds `daily_digest_consent` to `family_contacts`. The tables
 | GitHub push preflight | Blocked by GitHub DNS. |
 
 For a fresh demo database, run `make seed`. Run `make dev` to start the dashboard at `http://127.0.0.1:3000` and the API at `http://127.0.0.1:8000`. In a second terminal, run `npm run dev:voice` and open `http://127.0.0.1:8081/call` or `http://127.0.0.1:8081/call?pace=fast`. Set `WEB_BASE_URL=http://127.0.0.1:8000` in the voice server's root `.env` for dashboard ingest. The API test uses synthetic input and does not exercise live microphone audio.
+
+### Updated branch after the Mac fetch
+
+The Mac fetch moved Pand's branch from `e807c3b` to `1e1d70d` after a force update. The incoming commits were `b78c387`, `7dac886`, `d32efa3`, `7dd88db`, and `1e1d70d`. The merge paused on six conflicts. Resolved `backend/api.py` and the five conflicting files in `frontend/src/` using Pand's versions, then completed merge `994c481`.
+
+The merged frontend and API match Pand's branch. The voice, shared contracts and ingest adapter match the Fast reply commit `20be056`. The ingest router remains under `/api`, Pand's schema still matches the ingest queries, and the ports and run commands above still apply. No ingest changes were needed.
+
+- Passed all 88 voice tests, the voice typecheck, all 18 backend tests, and the frontend build.
+- Passed the ingest check against a temporary database.
+- `make test` stopped during engine collection because `librosa` is missing.
