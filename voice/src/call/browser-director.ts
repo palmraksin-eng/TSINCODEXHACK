@@ -19,11 +19,20 @@ import {
 import { OPENING_GREETING } from "./instructions.js";
 
 type DirectorSession = { expectedMedications: string[]; instructions: string };
-type ElderTurn = { order?: number; deadline?: number; transcript?: string; resolved?: boolean };
+type ElderTurn = {
+  order?: number;
+  deadline?: number;
+  audioStartMs?: number;
+  durationMs?: number;
+  transcript?: string;
+  resolved?: boolean;
+};
 export type DirectorProgress = { next?: string; covered: string[]; closing: boolean };
 
 const TRANSCRIPT_WAIT_MS = 1200;
 const RESPONSE_ACK_WAIT_MS = 2500;
+const UNCLEAR_AUDIO_WAIT_MS = 5000;
+const RECOVER_UNCLEAR_AUDIO = "Listen to her latest audio. If she said words, reply to them briefly and continue the check-in. If it was only a cough or background noise, gently repeat your last question in a few words.";
 
 export function attachDirector(
   channel: RTCDataChannel,
@@ -38,6 +47,7 @@ export function attachDirector(
   let closingTimeout: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let lastActivityAt: number | undefined;
+  let unclearAudioDeadline: number | undefined;
   let speakingItem: string | undefined;
   let requestedUntil: number | undefined;
   let generating: string | undefined;
@@ -147,25 +157,29 @@ export function attachDirector(
     if (playing || generating || requestedUntil !== undefined || speakingItem) log("reply queued");
   }
 
-  function ignoreNoise(itemId: string) {
-    send({ type: "conversation.item.delete", item_id: itemId });
-    log("ignored noise", itemId);
-  }
-
   function resolveTurn(itemId: string, turn: ElderTurn) {
     turn.resolved = true;
     turn.deadline = undefined;
-    if (turn.transcript !== undefined && !hasSpeechWords(turn.transcript)) {
-      ignoreNoise(itemId);
-      return;
-    }
     const previousOrder = lastElderItem ? elderTurns.get(lastElderItem)?.order ?? 0 : 0;
     if ((turn.order ?? 0) < previousOrder) return;
+    const now = performance.now();
+    const unclear = !hasSpeechWords(turn.transcript ?? "");
+    if (unclear) {
+      unclearAudioDeadline ??= now + UNCLEAR_AUDIO_WAIT_MS;
+      if (turn.transcript === "" && turn.durationMs !== undefined && turn.durationMs >= 0 && turn.durationMs < 300) {
+        send({ type: "conversation.item.delete", item_id: itemId });
+        log("ignored noise", itemId);
+        return;
+      }
+      log("noise or unclear audio, asked to recover", itemId);
+    }
     lastElderItem = itemId;
-    lastActivityAt = performance.now();
-    queueReply(turn.transcript === undefined
-      ? "The elder's transcript is late. Listen to her latest audio in the conversation and respond briefly."
-      : "Respond briefly to what the elder just said. Confirm key facts as needed and continue the check-in.", true);
+    lastActivityAt = now;
+    const instruction = turn.transcript === undefined
+      ? `The elder's transcript is late. ${RECOVER_UNCLEAR_AUDIO}`
+      : unclear ? RECOVER_UNCLEAR_AUDIO
+        : "Respond briefly to what the elder just said. Confirm key facts as needed and continue the check-in.";
+    queueReply(instruction, true);
   }
 
   function elderText(): string {
@@ -258,9 +272,25 @@ export function attachDirector(
       if (turn.deadline <= now) resolveTurn(itemId, turn);
       else nextAt = Math.min(nextAt, turn.deadline);
     }
+    const awaitingTranscript = nextAt !== Infinity;
 
     if (requestedUntil !== undefined && requestedUntil <= now) requestedUntil = undefined;
     if (requestedUntil !== undefined) nextAt = Math.min(nextAt, requestedUntil);
+    if (unclearAudioDeadline !== undefined && !playing && !speakingItem && !closing && !canEnd(state, "completed", "")) {
+      if (now >= unclearAudioDeadline) {
+        unclearAudioDeadline = undefined;
+        queuedReply = undefined;
+        // Free a stalled generation slot without interrupting audio that is already playing.
+        if (generating) send({ type: "response.cancel", response_id: generating });
+        generating = undefined;
+        lastActivityAt = now;
+        respond(silenceInstruction(state), true);
+        log("unclear audio recovery line");
+        nextAt = Math.min(nextAt, requestedUntil ?? Infinity);
+      } else {
+        nextAt = Math.min(nextAt, unclearAudioDeadline);
+      }
+    }
     if (!playing && !generating && requestedUntil === undefined) {
       if (closing) {
         finish(closing);
@@ -272,15 +302,15 @@ export function attachDirector(
           else timer = setTimeout(plan, Math.max(0, nextAt - now));
           return;
         }
-        if (queuedReply && nextAt === Infinity) {
+        if (queuedReply && !awaitingTranscript) {
           const instruction = queuedReply;
           queuedReply = undefined;
           respond(instruction);
-          nextAt = requestedUntil ?? Infinity;
+          nextAt = Math.min(nextAt, requestedUntil ?? Infinity);
         } else if (lastActivityAt !== undefined) {
           const silenceAt = lastActivityAt + SILENCE_INTERVAL_MS;
           // Give pending transcripts at most one additional transcription window.
-          const guardAt = nextAt === Infinity ? silenceAt : silenceAt + TRANSCRIPT_WAIT_MS;
+          const guardAt = awaitingTranscript ? silenceAt + TRANSCRIPT_WAIT_MS : silenceAt;
           if (!queuedReply && now >= guardAt) {
             lastActivityAt = now;
             state = { ...state, rebounds: state.rebounds + 1 };
@@ -302,13 +332,18 @@ export function attachDirector(
         event.type === "input_audio_buffer.speech_stopped" ||
         event.type === "conversation.item.input_audio_transcription.completed")) return;
     switch (event.type) {
-      case "input_audio_buffer.speech_started":
+      case "input_audio_buffer.speech_started": {
         speakingItem = event.item_id;
+        const turn = elderTurns.get(event.item_id) ?? {};
+        turn.audioStartMs = event.audio_start_ms;
+        elderTurns.set(event.item_id, turn);
         break;
+      }
       case "input_audio_buffer.speech_stopped": {
         if (speakingItem === event.item_id) speakingItem = undefined;
         const turn = elderTurns.get(event.item_id) ?? {};
         if (turn.order !== undefined) break;
+        if (turn.audioStartMs !== undefined) turn.durationMs = event.audio_end_ms - turn.audioStartMs;
         turn.order = ++turnOrder;
         elderTurns.set(event.item_id, turn);
         if (turn.transcript === undefined) turn.deadline = performance.now() + TRANSCRIPT_WAIT_MS;
@@ -320,8 +355,7 @@ export function attachDirector(
         if (turn.transcript !== undefined) break;
         turn.transcript = event.transcript.trim();
         elderTurns.set(event.item_id, turn);
-        if (turn.resolved && !hasSpeechWords(turn.transcript)) ignoreNoise(event.item_id);
-        else if (!turn.resolved && turn.order !== undefined) resolveTurn(event.item_id, turn);
+        if (!turn.resolved && turn.order !== undefined) resolveTurn(event.item_id, turn);
         break;
       }
       case "response.created":
@@ -349,6 +383,7 @@ export function attachDirector(
       }
       case "output_audio_buffer.started":
         playing = event.response_id;
+        unclearAudioDeadline = undefined;
         if (recap?.responseId === event.response_id) {
           recap.audioStarted = true;
           clearTimeout(closingTimeout);
@@ -357,6 +392,7 @@ export function attachDirector(
       case "output_audio_buffer.stopped":
         if (playing === event.response_id) playing = undefined;
         lastActivityAt = performance.now();
+        if (unclearAudioDeadline !== undefined) unclearAudioDeadline = lastActivityAt + UNCLEAR_AUDIO_WAIT_MS;
         if (recap?.responseId === event.response_id && recap.audioStarted && !cleared.has(event.response_id)) {
           finish("recap finished");
           return;
@@ -366,7 +402,7 @@ export function attachDirector(
         }
         break;
       case "output_audio_buffer.cleared":
-        // Observe a server-side clear for diagnostics. Never request a clear or cancel.
+        // Incoming noise never clears or cancels playing audio.
         cleared.add(event.response_id);
         if (playing === event.response_id) playing = undefined;
         if (recap?.responseId === event.response_id) recoverRecap();

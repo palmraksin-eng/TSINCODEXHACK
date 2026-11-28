@@ -64,6 +64,23 @@ export function collectTranscript(events: readonly TimedTranscriptEvent[]): Tran
     successors.set(previousId, siblings);
   }
 
+  for (const id of removed) {
+    const children = successors.get(id) ?? [];
+    const predecessor = links.get(id)?.previousId ?? null;
+    const siblings = successors.get(predecessor) ?? [];
+    const position = siblings.indexOf(id);
+    if (position >= 0) {
+      siblings.splice(position, 1, ...children);
+    } else {
+      // If metadata for the removed anchor never arrived, retain its descendants
+      // after the known turns rather than leaving them unreachable.
+      siblings.unshift(...children);
+    }
+    for (const child of children) links.get(child)!.previousId = predecessor;
+    successors.set(predecessor, siblings);
+    successors.delete(id);
+  }
+
   const turns: TranscriptTurn[] = [];
   const pending = [...(successors.get(null) ?? [])];
   while (pending.length > 0) {

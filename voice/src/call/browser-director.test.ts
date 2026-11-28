@@ -42,9 +42,12 @@ function playGreeting({ start, receive }: ReturnType<typeof mockDirector>) {
   receive({ type: "response.done", response: { id: "greeting", status: "completed" } });
 }
 
-function hear(call: ReturnType<typeof mockDirector>, itemId: string, transcript: string) {
-  call.receive({ type: "input_audio_buffer.speech_started", item_id: itemId });
-  call.receive({ type: "input_audio_buffer.speech_stopped", item_id: itemId });
+function hear(call: ReturnType<typeof mockDirector>, itemId: string, transcript: string, durationMs?: number) {
+  call.receive({ type: "input_audio_buffer.speech_started", item_id: itemId, audio_start_ms: 1000 });
+  call.receive({
+    type: "input_audio_buffer.speech_stopped", item_id: itemId,
+    audio_end_ms: durationMs === undefined ? undefined : 1000 + durationMs,
+  });
   call.receive({ type: "conversation.item.input_audio_transcription.completed", item_id: itemId, transcript });
 }
 
@@ -61,14 +64,57 @@ test("requests the fixed greeting once and keeps Realtime automatic replies off"
   call.stop();
 });
 
-test("deletes noise-only turns and replies once to real Thai words, including filler", () => {
+test.each([
+  { durationMs: 850, transcript: "" },
+  { durationMs: 300, transcript: "" },
+  { durationMs: undefined, transcript: "" },
+  { durationMs: 200, transcript: "… 123!" },
+])("keeps unclear audio available for recovery (duration: $durationMs, transcript: $transcript)", ({
+  durationMs, transcript,
+}) => {
   const call = mockDirector();
-  hear(call, "noise", "… 123!");
+  hear(call, "unclear", transcript, durationMs);
+  expect(call.sent()).toEqual([{ type: "response.create", response: {
+    instructions: expect.stringContaining(
+      "Listen to her latest audio. If she said words, reply to them briefly and continue the check-in. If it was only a cough or background noise, gently repeat your last question in a few words.",
+    ),
+  } }]);
+  expect(call.log).toHaveBeenCalledWith("noise or unclear audio, asked to recover", "unclear");
+  call.stop();
+});
+
+test("deletes a proven short empty item and replies once to real Thai words, including filler", () => {
+  const call = mockDirector();
+  hear(call, "noise", "", 200);
   expect(call.sent()).toEqual([{ type: "conversation.item.delete", item_id: "noise" }]);
   expect(call.log).toHaveBeenCalledWith("ignored noise", "noise");
-  hear(call, "elder", "อืม");
+  hear(call, "elder", "อืม", 200);
   call.receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "elder", transcript: "อืม" });
   expect(call.sent().filter(({ type }) => type === "response.create")).toHaveLength(1);
+  call.stop();
+});
+
+test("rephrases after five seconds when unclear audio receives no playback", async () => {
+  const call = mockDirector();
+  hear(call, "cough-and-answer", "", 850);
+  call.receive({ type: "response.created", response: { id: "stalled" } });
+  await vi.advanceTimersByTimeAsync(4999);
+  expect(call.sent()).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(call.sent()[1]).toEqual({ type: "response.cancel", response_id: "stalled" });
+  expect(call.sent()[2].response.instructions).toContain("ขอโทษค่ะ ขอถามใหม่นะคะ");
+  expect(call.sent()[2].response.instructions).toContain("วันนี้รู้สึกอย่างไรบ้างคะ");
+  call.stop();
+});
+
+test("starts no extra recovery once the unclear-audio reply plays", async () => {
+  const call = mockDirector();
+  hear(call, "cough-and-answer", "", 850);
+  call.receive({ type: "response.created", response: { id: "recovering" } });
+  await vi.advanceTimersByTimeAsync(4900);
+  call.receive({ type: "output_audio_buffer.started", response_id: "recovering" });
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(call.sent()).toHaveLength(1);
   call.stop();
 });
 
@@ -206,17 +252,16 @@ test("the silence guard runs without a cap and resets its counter after a comple
   stop();
 });
 
-test("noise does not refresh the silence timer", async () => {
+test("repeated short empty noise does not postpone the five-second recovery", async () => {
   const call = mockDirector();
   playGreeting(call);
   call.receive({ type: "output_audio_buffer.stopped", response_id: "greeting" });
   call.clearSent();
   for (let n = 1; n <= 3; n++) {
-    await vi.advanceTimersByTimeAsync(3000);
-    hear(call, `noise-${n}`, "…");
+    hear(call, `noise-${n}`, "", 150);
+    await vi.advanceTimersByTimeAsync(2000);
   }
 
-  await vi.advanceTimersByTimeAsync(3000);
   expect(call.sent().filter(({ type }) => type === "conversation.item.delete")).toHaveLength(3);
   expect(call.sent().at(-1)).toMatchObject({ type: "response.create", response: {
     instructions: expect.stringContaining("ขอโทษค่ะ ขอถามใหม่นะคะ"),
