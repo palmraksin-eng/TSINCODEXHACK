@@ -1,0 +1,130 @@
+{
+ "trained_on": "phone_sim",
+ "model": "logreg",
+ "split": "GroupKFold(k=5) by actor (29 actors): speakers never seen in training",
+ "class_counts": {
+  "anger": 439,
+  "frustration": 428,
+  "happiness": 599,
+  "neutral": 639,
+  "sadness": 267
+ },
+ "cv": {
+  "test_on_clean": {
+   "n": 2372,
+   "accuracy": 0.272,
+   "balanced_accuracy": 0.261,
+   "macro_f1": 0.216,
+   "chance": 0.2,
+   "per_class_recall": {
+    "anger": 0.56,
+    "frustration": 0.0,
+    "happiness": 0.454,
+    "neutral": 0.136,
+    "sadness": 0.154
+   },
+   "labels": [
+    "anger",
+    "frustration",
+    "happiness",
+    "neutral",
+    "sadness"
+   ],
+   "confusion_matrix": [
+    [
+     246,
+     0,
+     179,
+     0,
+     14
+    ],
+    [
+     192,
+     0,
+     164,
+     34,
+     38
+    ],
+    [
+     288,
+     0,
+     272,
+     7,
+     32
+    ],
+    [
+     172,
+     0,
+     323,
+     87,
+     57
+    ],
+    [
+     64,
+     1,
+     147,
+     14,
+     41
+    ]
+   ]
+  },
+  "test_on_phone": {
+   "n": 2372,
+   "accuracy": 0.606,
+   "balanced_accuracy": 0.589,
+   "macro_f1": 0.582,
+   "chance": 0.2,
+   "per_class_recall": {
+    "anger": 0.736,
+    "frustration": 0.395,
+    "happiness": 0.579,
+    "neutral": 0.723,
+    "sadness": 0.513
+   },
+   "labels": [
+    "anger",
+    "frustration",
+    "happiness",
+    "neutral",
+    "sadness"
+   ],
+   "confusion_matrix": [
+    [
+     323,
+     29,
+     65,
+     5,
+     17
+    ],
+    [
+     50,
+     169,
+     46,
+     87,
+     76
+    ],
+    [
+     107,
+     62,
+     347,
+     27,
+     56
+    ],
+    [
+     7,
+     100,
+     22,
+     462,
+     48
+    ],
+    [
+     10,
+     49,
+     38,
+     33,
+     137
+    ]
+   ]
+  }
+ }
+}
