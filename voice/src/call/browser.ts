@@ -7,6 +7,7 @@ const status = document.querySelector("#status")!;
 const audio = document.querySelector<HTMLAudioElement>("#remote")!;
 const liveTranscript = document.querySelector("#transcript")!;
 const resultPanel = document.querySelector<HTMLElement>("#result")!;
+const debug = new URLSearchParams(window.location.search).get("debug") === "1";
 
 type Session = { value: string; callId: string; elderId: string };
 type PendingCall = { callId: string; elderId: string; startedAt: string; transcript: TranscriptTurn[] };
@@ -20,9 +21,12 @@ type Call = {
 };
 
 type RealtimeEvent = TranscriptEvent |
-  { type: "response.function_call_arguments.done"; name: string } |
+  { type: "response.done"; response: {
+    id?: string; status?: string; output?: { type: string; name?: string }[];
+  } } |
+  { type: "input_audio_buffer.speech_started" } |
   { type: "output_audio_buffer.stopped" | "output_audio_buffer.started" | "output_audio_buffer.cleared"; response_id: string } |
-  { type: "error" };
+  { type: "error"; error: { message: string } };
 
 let active: Call | undefined;
 let pending: PendingCall | undefined;
@@ -107,7 +111,9 @@ async function startCall() {
   let microphone: MediaStream | undefined;
   let call: Call | undefined;
   try {
-    microphone = await navigator.mediaDevices.getUserMedia({ audio: true });
+    microphone = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
     const response = await fetch("/browser/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -126,9 +132,11 @@ async function startCall() {
 
     const channel = peer.createDataChannel("oai-events");
     let playingResponseId: string | undefined;
-    let closeRequested = false;
+    let closingResponseId: string | undefined;
+    const clearedResponses = new Set<string>();
     channel.onmessage = ({ data }) => {
       const event: RealtimeEvent = JSON.parse(data);
+      if (debug) console.debug("Realtime event", event.type);
       switch (event.type) {
         case "conversation.item.added":
         case "conversation.item.created":
@@ -145,18 +153,29 @@ async function startCall() {
           playingResponseId = event.response_id;
           break;
         case "output_audio_buffer.stopped":
-        case "output_audio_buffer.cleared":
           if (playingResponseId === event.response_id) playingResponseId = undefined;
-          if (closeRequested && !playingResponseId) void endCall(current, false);
+          if (closingResponseId && !playingResponseId) void endCall(current);
           break;
-        case "response.function_call_arguments.done":
-          if (event.name === "end_check_in") {
-            closeRequested = true;
-            if (!playingResponseId) void endCall(current, false);
+        case "input_audio_buffer.speech_started":
+          closingResponseId = undefined;
+          break;
+        case "output_audio_buffer.cleared":
+          clearedResponses.add(event.response_id);
+          if (closingResponseId === event.response_id) closingResponseId = undefined;
+          if (playingResponseId === event.response_id) playingResponseId = undefined;
+          break;
+        case "response.done": {
+          const { id, status: responseStatus, output } = event.response;
+          if (id && responseStatus === "completed" && !clearedResponses.has(id) &&
+              output?.some(({ type, name }) => type === "function_call" && name === "end_check_in")) {
+            closingResponseId = id;
+            if (!playingResponseId) void endCall(current);
           }
           break;
+        }
         case "error":
-          status.textContent = "Realtime reported an error. You can hang up to save the transcript so far.";
+          status.textContent = event.error.message;
+          console.error("Realtime error", event.error.message);
           break;
       }
     };

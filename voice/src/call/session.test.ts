@@ -31,6 +31,14 @@ test("configures Thai transcription and passes the exact caller greeting to Real
   expect(session.instructions).toContain("ค่ะ for statements and คะ for questions");
   expect(session.instructions).toContain("ask the question again once in simpler words");
   expect(session.instructions).toContain("in this demo scenario her family will be alerted right away");
+  expect(session.instructions).toContain("Ask exactly one question per turn");
+  expect(session.instructions).toContain("Do not restart your previous sentence.");
+  expect(session.audio.input.turn_detection).toEqual({
+    type: "semantic_vad",
+    eagerness: "low",
+    interrupt_response: true,
+    create_response: true,
+  });
 });
 
 test("uses environment overrides and omits the context prompt for unsupported models", async () => {

@@ -21,6 +21,12 @@ export async function createBrowserSession() {
       audio: {
         input: {
           transcription: { model, language, ...(acceptsContext ? { prompt: transcriptionPrompt } : {}) },
+          turn_detection: {
+            type: "semantic_vad",
+            eagerness: "low",
+            interrupt_response: true,
+            create_response: true,
+          },
         },
         output: { voice: requireEnv("OPENAI_REALTIME_VOICE") },
       },

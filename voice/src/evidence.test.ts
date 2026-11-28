@@ -1,6 +1,7 @@
+import type { TranscriptTurn } from "@care/shared";
 import { callRecords } from "@care/shared/fixtures";
 import { expect, test } from "vitest";
-import { guardEvidence } from "./evidence.js";
+import { AFFIRMATIONS, guardEvidence, isAffirmation } from "./evidence.js";
 
 test("accepts quotes from an elder turn after normalizing whitespace and case", () => {
   const { extraction, transcript } = callRecords[4];
@@ -31,4 +32,47 @@ test("rejects empty, invented and assistant-only quotes", () => {
   expect(checked.mood).toEqual({ ...original.mood, evidence: null });
   expect(checked.issues).toEqual([]);
   expect(checked.appointments).toEqual([appointment]);
+});
+
+test.each(AFFIRMATIONS)("accepts the affirmation %s", (word) => {
+  expect(isAffirmation(word)).toBe(true);
+});
+
+test.each(["ใช่ค่ะ", "ถูกต้องค่ะ", " YES, exactly. "])("accepts natural affirmation %s", (reply) => {
+  expect(isAffirmation(reply)).toBe(true);
+});
+
+test.each(["ไม่ใช่ค่ะ", "no", "ค่ะ ไม่ใช่", "ใช่ค่ะ แต่ปวดเข่า", "yes, but it's my knee", "rightly", "ถูกใจ", "ใช่ไหมคะ"])(
+  "rejects corrections and lookalikes such as %s",
+  (reply) => expect(isAffirmation(reply)).toBe(false),
+);
+
+const confirmation = "ปวดหลังนิดหน่อยใช่ไหมคะ";
+const extraction = {
+  ...callRecords[2].extraction!,
+  issues: [{ description: "Mild back pain", evidence: confirmation }],
+};
+
+function turn(speaker: TranscriptTurn["speaker"], text: string): TranscriptTurn {
+  return { itemId: text, speaker, text, at: "2026-11-25T09:00:00+07:00" };
+}
+
+const garbled = turn("elder", "พูดหลังนิดหน่อยค่ะ");
+const restatement = turn("ai", confirmation);
+
+test("keeps confirmed restatements when Thai transcription garbles the original symptom", () => {
+  expect(guardEvidence(extraction, [garbled, restatement, turn("elder", "ใช่ค่ะ")]).issues)
+    .toEqual(extraction.issues);
+});
+
+test("rejects corrected, non-adjacent, and non-confirmation statements from the AI", () => {
+  const correction = turn("elder", "ไม่ใช่ค่ะ ปวดเข่า");
+  const affirmation = turn("elder", "ใช่ค่ะ");
+  const statement = turn("ai", "ปวดหลังนิดหน่อยค่ะ");
+  expect(guardEvidence(extraction, [garbled, restatement, correction]).issues).toEqual([]);
+  expect(guardEvidence(extraction, [garbled, restatement, statement, affirmation]).issues).toEqual([]);
+  expect(guardEvidence({
+    ...extraction,
+    issues: [{ description: "Mild back pain", evidence: statement.text }],
+  }, [garbled, statement, affirmation]).issues).toEqual([]);
 });
