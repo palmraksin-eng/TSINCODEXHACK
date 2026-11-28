@@ -30,7 +30,7 @@ export async function createBrowserSession() {
           turn_detection: {
             type: "semantic_vad",
             eagerness: "low",
-            // The browser enables these after the single opening response finishes playing.
+            // The browser requests replies after checking the elder's transcript.
             interrupt_response: false,
             create_response: false,
           },
@@ -39,25 +39,16 @@ export async function createBrowserSession() {
       },
       tools: [{
         type: "function",
-        name: "topic_turn",
-        description: "Request permission to ask a topic question, or report that the elder's answer to the last question about that topic was unclear.",
-        parameters: {
-          type: "object",
-          properties: { topic: { type: "string", enum: topics }, action: { type: "string", enum: ["ask", "unclear"] } },
-          required: ["topic", "action"],
-          additionalProperties: false,
-        },
-      }, {
-        type: "function",
         name: "topic_done",
-        description: `Mark a topic after the elder confirms it. Valid topic IDs: ${topics.join(", ")}. Wait for the output before continuing.`,
+        description: `Report one confirmed or unclear answer. Valid topic IDs: ${topics.join(", ")}. Wait for the result before speaking again.`,
         parameters: {
           type: "object",
           properties: {
             topic: { type: "string", enum: topics },
+            outcome: { type: "string", enum: ["confirmed", "unclear"] },
             detail: { type: "string", description: "A short fact the elder confirmed, in simple Thai." },
           },
-          required: ["topic", "detail"],
+          required: ["topic", "outcome", "detail"],
           additionalProperties: false,
         },
       }, {

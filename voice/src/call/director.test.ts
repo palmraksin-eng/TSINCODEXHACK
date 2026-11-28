@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { advanceGreeting, canEnd, coverTopic, createDirectorState, MAX_REBOUNDS, nextRebound, nextTopic, recordTopicAttempt, REFUSALS } from "./director.js";
+import { canEnd, coverTopic, createDirectorState, hasSpeechWords, nextTopic, recordUnclearAnswer, REFUSALS } from "./director.js";
 import { spokenMedicationName } from "./instructions.js";
 
 const initial = createDirectorState(["Amlodipine", "Metformin"]);
@@ -36,22 +36,9 @@ test.each(["สะดวกค่ะ", "ได้ค่ะ", "ค่ะ", "No pa
   (text) => expect(canEnd(initial, "declined", text)).toBe(false),
 );
 
-test("schedules interrupted, stalled and silent rebounds from the right timestamps", () => {
-  const started = advanceGreeting(initial, "start");
-  const played = advanceGreeting(started, "played");
-  const ready = advanceGreeting(played, "elder-replied");
-  expect(nextRebound(started, { speechStoppedAt: 400 })).toBeUndefined();
-  expect(nextRebound(played, { speechStoppedAt: 400 })).toBeUndefined();
-  expect(nextRebound(ready, { interruptedAt: 200, speechStoppedAt: 400 })).toMatchObject({
-    kind: "interrupted", at: 2900, instruction: expect.stringContaining("feeling"),
-  });
-  expect(nextRebound(ready, { interruptedAt: 400 })).toMatchObject({ kind: "interrupted", at: 2900 });
-  expect(nextRebound(ready, { speechStoppedAt: 400 })).toMatchObject({ kind: "stalled", at: 3400 });
-  expect(nextRebound(ready, { responseStartedAt: 500, questionFinishedAt: 1000 })).toMatchObject({
-    kind: "silent", at: 11000, instruction: "Ask the last question again in fewer, simpler words.",
-  });
-  expect(nextRebound(ready, { interruptedAt: 200, speechStoppedAt: 400, responseStartedAt: 500 })).toBeUndefined();
-  expect(nextRebound({ ...ready, rebounds: MAX_REBOUNDS }, { speechStoppedAt: 400 })).toBeUndefined();
+test("counts Thai or Latin letters without counting numbers, marks or punctuation", () => {
+  for (const text of ["อืม", " A!é ", "yes"]) expect(hasSpeechWords(text)).toBe(true);
+  for (const text of ["", "…", "๙8", "ก่", "A!7", "東京"]) expect(hasSpeechWords(text)).toBe(false);
 });
 
 test("uses everyday Thai medicine names with a fallback for other medicines", () => {
@@ -60,18 +47,14 @@ test("uses everyday Thai medicine names with a fallback for other medicines", ()
   expect(spokenMedicationName("Vitamin D")).toBe("Vitamin D");
 });
 
-test("stops after two distinct unclear answers without approving a third question", () => {
+test("counts distinct unclear answers and covers the topic after the second", () => {
   const topic = "medication:Metformin";
-  const first = recordTopicAttempt(initial, topic, "ask", "opening-reply");
-  expect(first.result).toBe("ask");
-  expect(recordTopicAttempt(first.state, topic, "unclear", "opening-reply").result).toBe("unchanged");
-  const unclear = recordTopicAttempt(first.state, topic, "unclear", "first-answer");
-  expect(unclear.result).toBe("retry");
-  const second = recordTopicAttempt(unclear.state, topic, "ask", "first-answer");
-  expect(second.result).toBe("ask");
-  expect(recordTopicAttempt(second.state, topic, "ask", "first-answer").result).toBe("limit");
-  const closed = recordTopicAttempt(second.state, topic, "unclear", "second-answer");
+  expect(recordUnclearAnswer(initial, topic).result).toBe("unchanged");
+  const first = recordUnclearAnswer(initial, topic, "first-answer");
+  expect(first.result).toBe("retry");
+  expect(recordUnclearAnswer(first.state, topic, "first-answer").result).toBe("unchanged");
+  const closed = recordUnclearAnswer(first.state, topic, "second-answer");
   expect(closed.result).toBe("covered-unclear");
   expect(closed.state.remaining.map(({ id }) => id)).not.toContain(topic);
-  expect(closed.state.attempts.get(topic)).toMatchObject({ asked: 2, unclear: 2 });
+  expect(closed.state.attempts.get(topic)).toMatchObject({ unclear: 2 });
 });

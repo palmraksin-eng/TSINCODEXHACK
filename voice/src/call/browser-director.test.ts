@@ -9,11 +9,12 @@ function mockDirector() {
   vi.useFakeTimers({ toFake: ["performance", "setTimeout", "clearTimeout"] });
   const send = vi.fn<(event: string) => void>();
   const end = vi.fn();
+  const log = vi.fn();
   const director = attachDirector(
     { readyState: "open", send } as unknown as RTCDataChannel,
     { expectedMedications: ["Amlodipine"], instructions: "Original instructions." },
     end,
-    vi.fn(),
+    log,
   );
   return {
     receive: (event: { type: string; [key: string]: unknown }) => director.observe(event as unknown as RealtimeServerEvent),
@@ -22,6 +23,7 @@ function mockDirector() {
     start: director.start,
     stop: director.stop,
     end,
+    log,
   };
 }
 
@@ -32,45 +34,76 @@ function playGreeting({ start, receive }: ReturnType<typeof mockDirector>) {
   receive({ type: "response.done", response: { id: "greeting", status: "completed" } });
 }
 
-test("requests the fixed greeting once and allows recovery only after playback and a reply", async () => {
+function hear(call: ReturnType<typeof mockDirector>, itemId: string, transcript: string) {
+  call.receive({ type: "input_audio_buffer.speech_started", item_id: itemId });
+  call.receive({ type: "input_audio_buffer.speech_stopped", item_id: itemId });
+  call.receive({ type: "conversation.item.input_audio_transcription.completed", item_id: itemId, transcript });
+}
+
+test("requests the fixed greeting once and keeps Realtime automatic replies off", () => {
   const call = mockDirector();
-  const { start, receive, sent, stop } = call;
   playGreeting(call);
-  start();
-  await vi.advanceTimersByTimeAsync(12000);
-  expect(sent()).toEqual([{ type: "response.create", response: {
+  call.start();
+  call.receive({ type: "output_audio_buffer.stopped", response_id: "greeting" });
+  expect(call.sent()).toEqual([{ type: "response.create", response: {
     instructions: expect.stringContaining(`"${OPENING_GREETING}"`),
     metadata: { director_greeting: "1" },
     tool_choice: "none",
   } }]);
+  call.stop();
+});
 
-  receive({ type: "output_audio_buffer.stopped", response_id: "greeting" });
-  expect(sent()[1]).toMatchObject({ type: "session.update", session: { audio: { input: {
-    turn_detection: { interrupt_response: true, create_response: true },
-  } } } });
-  receive({ type: "input_audio_buffer.speech_stopped", item_id: "elder" });
-  await vi.advanceTimersByTimeAsync(4000);
-  expect(sent()).toHaveLength(2); // VAD alone does not prove the elder replied.
-  receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "elder", transcript: "สะดวกค่ะ" });
-  expect(sent()[2]).toMatchObject({ type: "response.create", response: { metadata: { director_rebound: "1" } } });
-  expect(sent()[2].response.instructions).not.toContain(OPENING_GREETING);
-  stop();
+test("deletes noise-only turns and replies once to real Thai words, including filler", () => {
+  const call = mockDirector();
+  hear(call, "noise", "… 123!");
+  expect(call.sent()).toEqual([{ type: "conversation.item.delete", item_id: "noise" }]);
+  expect(call.log).toHaveBeenCalledWith("ignored noise", "noise");
+  hear(call, "elder", "อืม");
+  call.receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "elder", transcript: "อืม" });
+  expect(call.sent().filter(({ type }) => type === "response.create")).toHaveLength(1);
+  call.stop();
+});
+
+test("queues one reply during AI audio without interrupting playback", () => {
+  const call = mockDirector();
+  playGreeting(call);
+  call.clearSent();
+  hear(call, "older", "สวัสดีค่ะ");
+  hear(call, "latest", "สะดวกค่ะ");
+  expect(call.sent()).toHaveLength(0);
+  expect(call.log).toHaveBeenCalledWith("reply queued");
+  call.receive({ type: "output_audio_buffer.stopped", response_id: "greeting" });
+  expect(call.sent()).toEqual([{ type: "response.create", response: {
+    instructions: expect.stringContaining("Respond briefly to what the elder just said"),
+  } }]);
+  call.stop();
+});
+
+test("replies after two seconds if the transcript is late and does not reply twice", async () => {
+  const call = mockDirector();
+  call.receive({ type: "input_audio_buffer.speech_stopped", item_id: "elder" });
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(call.sent()).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(call.sent()).toHaveLength(1);
+  expect(call.sent()[0].response.instructions).toContain("transcript is late");
+  call.receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "elder", transcript: "สะดวกค่ะ" });
+  expect(call.sent()).toHaveLength(1);
+  call.stop();
 });
 
 test("rejects a decline after an affirmative reply and requests the next question", () => {
-  const { receive, sent, end, stop } = mockDirector();
-  receive({ type: "input_audio_buffer.speech_started", item_id: "elder" });
-  receive({ type: "input_audio_buffer.speech_stopped", item_id: "elder" });
+  const call = mockDirector();
+  const { receive, sent, end, stop } = call;
+  hear(call, "elder", "สะดวกค่ะ");
   receive({ type: "response.created", response: { id: "reply" } });
+  call.clearSent();
   receive({
     type: "response.done",
     response: { id: "reply", status: "completed", output: [
       { type: "function_call", call_id: "tool", name: "end_check_in", arguments: '{"reason":"declined"}' },
     ] },
   });
-  expect(sent()).toEqual([]);
-
-  receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "elder", transcript: "สะดวกค่ะ" });
   expect(end).not.toHaveBeenCalled();
   expect(sent()).toEqual([
     { type: "conversation.item.create", item: {
@@ -106,72 +139,78 @@ test("acknowledges covered topics with the next topic and waits for closing audi
   expect(end).toHaveBeenCalledOnce();
 });
 
-test("the browser leaves a medicine unclear and sends the next topic after two tries", () => {
-  const { receive, sent, stop } = mockDirector();
+test("moves on after two unclear topic_done answers without a separate permission tool", () => {
+  const call = mockDirector();
+  const { receive, sent, stop } = call;
   const topic = "medication:Amlodipine";
-  const toolTurn = (id: string, action: "ask" | "unclear") => {
+  const unclear = (id: string) => {
     receive({ type: "response.created", response: { id } });
     receive({
       type: "response.done",
       response: { id, status: "completed", output: [
-        { type: "function_call", call_id: id, name: "topic_turn", arguments: JSON.stringify({ topic, action }) },
+        {
+          type: "function_call", call_id: id, name: "topic_done",
+          arguments: JSON.stringify({ topic, outcome: "unclear", detail: "" }),
+        },
       ] },
     });
   };
-
-  toolTurn("first", "ask");
-  expect(sent().at(-1).response).toMatchObject({
-    instructions: expect.stringContaining("ยาความดัน"), tool_choice: "none",
-  });
-  receive({ type: "input_audio_buffer.speech_stopped", item_id: "first-answer" });
-  toolTurn("first-unclear", "unclear");
+  hear(call, "first-answer", "ไม่แน่ใจค่ะ");
+  unclear("first-unclear");
   expect(sent().at(-2).item.output).toContain("once more in simpler words");
-  toolTurn("second", "ask");
-  receive({ type: "input_audio_buffer.speech_stopped", item_id: "second-answer" });
-  toolTurn("second-unclear", "unclear");
+  expect(sent().at(-1).response.instructions).toContain("ยาความดัน");
+  receive({ type: "response.created", response: { id: "retry-question" } });
+  receive({ type: "output_audio_buffer.started", response_id: "retry-question" });
+  receive({ type: "response.done", response: { id: "retry-question", status: "completed" } });
+  receive({ type: "output_audio_buffer.stopped", response_id: "retry-question" });
+  hear(call, "second-answer", "จำไม่ได้ค่ะ");
+  unclear("second-unclear");
   expect(sent().at(-2).item.output).toContain("covered as unclear after two answers");
   expect(sent().at(-1).response.instructions).toContain("Ask one short question about feeling");
   stop();
 });
 
-test("does not rebound during speech and stops after three unanswered rebounds", async () => {
+test("the silence guard runs without a cap and resets its counter after a completed normal reply", async () => {
   const call = mockDirector();
-  const { receive, sent, stop, clearSent } = call;
+  const { receive, sent, log, stop } = call;
   playGreeting(call);
   receive({ type: "output_audio_buffer.stopped", response_id: "greeting" });
-  receive({ type: "input_audio_buffer.speech_stopped", item_id: "opening-reply" });
-  receive({ type: "conversation.item.input_audio_transcription.completed", item_id: "opening-reply", transcript: "สะดวกค่ะ" });
-  clearSent();
+  call.clearSent();
 
-  receive({ type: "response.created", response: { id: "first" } });
-  receive({ type: "input_audio_buffer.speech_started", item_id: "elder" });
-  receive({ type: "output_audio_buffer.cleared", response_id: "first" });
-  receive({ type: "response.done", response: { id: "first", status: "cancelled" } });
-  await vi.advanceTimersByTimeAsync(4000);
-  expect(sent()).toEqual([]);
-
-  receive({ type: "input_audio_buffer.speech_stopped", item_id: "elder" });
-  await vi.advanceTimersByTimeAsync(2499);
-  expect(sent()).toEqual([]);
+  await vi.advanceTimersByTimeAsync(11999);
+  expect(sent()).toHaveLength(0);
   await vi.advanceTimersByTimeAsync(1);
-  expect(sent()).toHaveLength(1);
-  await vi.advanceTimersByTimeAsync(15000);
-  expect(sent()).toHaveLength(3);
+  expect(sent()[0].response.instructions).toContain("ขอโทษค่ะ ขอถามใหม่นะคะ");
+  await vi.advanceTimersByTimeAsync(36000);
+  expect(sent()).toHaveLength(4);
+  expect(log).toHaveBeenCalledWith("silence guard", { count: 4 });
 
   receive({ type: "response.created", response: { id: "normal" } });
   receive({ type: "output_audio_buffer.started", response_id: "normal" });
-  receive({ type: "response.output_audio_transcript.done", response_id: "normal", transcript: "ทานยาแล้วหรือยังคะ" });
-  receive({
-    type: "response.done",
-    response: { id: "normal", status: "completed", output: [
-      { type: "message", role: "assistant", content: [{ type: "output_audio" }] },
-    ] },
-  });
+  receive({ type: "response.done", response: { id: "normal", status: "completed" } });
+  expect(log).toHaveBeenCalledWith("normal reply reset rebounds");
   receive({ type: "output_audio_buffer.stopped", response_id: "normal" });
-  await vi.advanceTimersByTimeAsync(10000);
-  expect(sent().at(-1)?.response.instructions).toContain("Ask the last question again in fewer, simpler words.");
-  expect(sent()).toHaveLength(4);
+  await vi.advanceTimersByTimeAsync(12000);
+  expect(log).toHaveBeenLastCalledWith("silence guard", { count: 1 });
   stop();
+});
+
+test("noise does not refresh the silence timer", async () => {
+  const call = mockDirector();
+  playGreeting(call);
+  call.receive({ type: "output_audio_buffer.stopped", response_id: "greeting" });
+  call.clearSent();
+  for (let n = 1; n <= 3; n++) {
+    await vi.advanceTimersByTimeAsync(3000);
+    hear(call, `noise-${n}`, "…");
+  }
+
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(call.sent().filter(({ type }) => type === "conversation.item.delete")).toHaveLength(3);
+  expect(call.sent().at(-1)).toMatchObject({ type: "response.create", response: {
+    instructions: expect.stringContaining("ขอโทษค่ะ ขอถามใหม่นะคะ"),
+  } });
+  call.stop();
 });
 
 function completeTopics(call: ReturnType<typeof mockDirector>, includeEndTool = false) {

@@ -18,7 +18,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-test("configures Thai transcription and leaves automatic replies disabled during the browser greeting", async () => {
+test("configures Thai transcription and leaves automatic replies disabled throughout the browser call", async () => {
   await createBrowserSession();
   const { session } = JSON.parse(send.mock.calls[0][1]?.body as string);
   expect(session.audio.input.transcription).toEqual({
@@ -28,7 +28,7 @@ test("configures Thai transcription and leaves automatic replies disabled during
   });
   expect(session.instructions).toContain("For all later turns, skip greetings and introductions.");
   expect(session.instructions).toContain("ค่ะ for statements and คะ for questions");
-  expect(session.instructions).toContain("It allows at most one simpler retry.");
+  expect(session.instructions).toContain("After the first unclear answer, rephrase once.");
   expect(session.instructions).toContain("in this demo scenario her family will be alerted right away");
   expect(session.instructions).toContain("Ask exactly one question per turn");
   expect(session.instructions).toContain("Do not restart your previous sentence.");
@@ -42,17 +42,14 @@ test("configures Thai transcription and leaves automatic replies disabled during
   expect(session.max_output_tokens).toBe(1500);
   expect(session.tools).toEqual([
     expect.objectContaining({
-      name: "topic_turn",
-      parameters: expect.objectContaining({ required: ["topic", "action"] }),
-    }),
-    expect.objectContaining({
       name: "topic_done",
       parameters: expect.objectContaining({
         properties: {
           topic: { type: "string", enum: expect.arrayContaining(["feeling", "medication:Amlodipine"]) },
+          outcome: { type: "string", enum: ["confirmed", "unclear"] },
           detail: expect.objectContaining({ type: "string" }),
         },
-        required: ["topic", "detail"],
+        required: ["topic", "outcome", "detail"],
       }),
     }),
     expect.objectContaining({

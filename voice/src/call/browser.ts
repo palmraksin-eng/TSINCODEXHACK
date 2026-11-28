@@ -1,6 +1,7 @@
 import type { CallExtraction, TranscriptTurn } from "@care/shared";
 import type { RealtimeServerEvent } from "openai/resources/realtime/realtime";
 import { attachDirector } from "./browser-director.js";
+import { hasSpeechWords } from "./director.js";
 import { createCallDiagnostics } from "./diagnostics.js";
 import { collectTranscript, type TimedTranscriptEvent, type TranscriptEvent } from "./transcript.js";
 
@@ -148,6 +149,7 @@ async function startCall() {
       diagnostics.observe(event);
       if (debug) console.debug("Realtime event", event.type);
       director.observe(event);
+      if (event.type === "conversation.item.input_audio_transcription.completed" && !hasSpeechWords(event.transcript)) return;
       switch (event.type) {
         case "conversation.item.added":
         case "conversation.item.created":

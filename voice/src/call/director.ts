@@ -2,11 +2,11 @@ import { spokenMedicationName } from "./instructions.js";
 
 export const REFUSALS = ["ไม่สะดวก", "ไม่ว่าง", "ไว้ทีหลัง", "ไม่คุย", "not now", "no", "later"] as const;
 export const END_REASONS = ["completed", "declined", "emergency"] as const;
-export const MAX_REBOUNDS = 3;
+export const SILENCE_INTERVAL_MS = 12000;
 
 type Topic = { id: string; hint: string };
-type GreetingPhase = "pending" | "playing" | "waiting-for-reply" | "finished";
-type TopicAttempts = { asked: number; unclear: number; lastAskedAfter?: string; lastUnclearItem?: string };
+type GreetingPhase = "pending" | "playing" | "played";
+type TopicAttempts = { unclear: number; lastUnclearItem: string };
 export type DirectorState = {
   remaining: readonly Topic[];
   rebounds: number;
@@ -33,11 +33,10 @@ export function createDirectorState(medications: readonly string[]): DirectorSta
   };
 }
 
-export function advanceGreeting(state: DirectorState, event: "start" | "played" | "elder-replied"): DirectorState {
+export function advanceGreeting(state: DirectorState, event: "start" | "played"): DirectorState {
   const transition = {
     start: ["pending", "playing"],
-    played: ["playing", "waiting-for-reply"],
-    "elder-replied": ["waiting-for-reply", "finished"],
+    played: ["playing", "played"],
   } as const;
   const [from, to] = transition[event];
   return state.greeting === from ? { ...state, greeting: to } : state;
@@ -67,32 +66,20 @@ export function closingInstruction(state: DirectorState): string {
   return `Give the closing now: one short sentence in simple Thai recapping what you will tell her children (each medicine taken or not, any problem, any appointment), then say goodbye warmly. Do not ask any more questions. ${hint} Use only facts the elder confirmed. Omit unclear topics and do not add advice.`;
 }
 
-export function recordTopicAttempt(
+export function recordUnclearAnswer(
   state: DirectorState,
   id: string,
-  action: "ask" | "unclear",
   elderItemId?: string,
-): { state: DirectorState; result: "ask" | "retry" | "covered-unclear" | "limit" | "unchanged" } {
+): { state: DirectorState; result: "retry" | "covered-unclear" | "unchanged" } {
   if (!state.remaining.some((topic) => topic.id === id)) return { state, result: "unchanged" };
-  const attempts = state.attempts.get(id) ?? { asked: 0, unclear: 0 };
-  if (action === "ask") {
-    if (attempts.asked >= 2) return { state, result: "limit" };
-    return {
-      state: {
-        ...state,
-        attempts: new Map(state.attempts).set(id, { ...attempts, asked: attempts.asked + 1, lastAskedAfter: elderItemId }),
-      },
-      result: "ask",
-    };
-  }
-  if (!elderItemId || attempts.lastAskedAfter === elderItemId ||
-      attempts.lastUnclearItem === elderItemId || attempts.unclear >= attempts.asked) {
+  const attempts = state.attempts.get(id);
+  if (!elderItemId || attempts?.lastUnclearItem === elderItemId) {
     return { state, result: "unchanged" };
   }
-  const count = attempts.unclear + 1;
+  const count = (attempts?.unclear ?? 0) + 1;
   const updated = {
     ...state,
-    attempts: new Map(state.attempts).set(id, { ...attempts, unclear: count, lastUnclearItem: elderItemId }),
+    attempts: new Map(state.attempts).set(id, { unclear: count, lastUnclearItem: elderItemId }),
   };
   return count >= 2
     ? { state: coverTopic(updated, id), result: "covered-unclear" }
@@ -113,12 +100,9 @@ export function canEnd(state: DirectorState, reason: unknown, lastElderText: str
   });
 }
 
-export type ReboundTiming = {
-  speechStoppedAt?: number;
-  responseStartedAt?: number;
-  interruptedAt?: number;
-  questionFinishedAt?: number;
-};
+export function hasSpeechWords(transcript: string): boolean {
+  return (transcript.match(/(?=[\p{Script=Thai}\p{Script=Latin}])\p{L}/gu)?.length ?? 0) >= 2;
+}
 
 export function nextInstruction(state: DirectorState): string {
   const topic = nextTopic(state);
@@ -127,29 +111,6 @@ export function nextInstruction(state: DirectorState): string {
     : "All topics are covered. The app will handle the closing.";
 }
 
-export function nextRebound(state: DirectorState, timing: ReboundTiming) {
-  if (state.greeting !== "finished" || state.rebounds >= MAX_REBOUNDS) return undefined;
-
-  const responseStarted = timing.responseStartedAt ?? -Infinity;
-  const speechStopped = timing.speechStoppedAt ?? -Infinity;
-  const interruption = timing.interruptedAt ?? -Infinity;
-  const recoveryStart = Math.max(interruption, speechStopped);
-  if (recoveryStart !== -Infinity && recoveryStart >= responseStarted) {
-    const interrupted = timing.interruptedAt !== undefined && interruption >= responseStarted;
-    return {
-      kind: interrupted ? "interrupted" : "stalled",
-      at: recoveryStart + (interrupted ? 2500 : 3000),
-      instruction: `You were cut off, maybe by background noise. If she said something, reply to it in one short sentence. Otherwise continue. ${nextInstruction(state)}`,
-    } as const;
-  }
-
-  const question = timing.questionFinishedAt;
-  if (question !== undefined && question >= responseStarted) {
-    return {
-      kind: "silent",
-      at: question + 10000,
-      instruction: "Ask the last question again in fewer, simpler words.",
-    } as const;
-  }
-  return undefined;
+export function silenceInstruction(state: DirectorState): string {
+  return `Say exactly 'ขอโทษค่ะ ขอถามใหม่นะคะ' and then ask the current topic's question again in very simple words. ${nextInstruction(state)}`;
 }
