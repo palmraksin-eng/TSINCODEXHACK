@@ -1,0 +1,10 @@
+node_modules/
+.env*
+!.env.example
+.next/
+dist/
+*.db
+*.sqlite
+*.tsbuildinfo
+next-env.d.ts
+.DS_Store

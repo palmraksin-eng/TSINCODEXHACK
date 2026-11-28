@@ -1,0 +1,21 @@
+{
+  "name": "@care/voice",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "dotenv": "17.4.2",
+    "express": "^5.2.1",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "22.20.7",
+    "@types/ws": "8.18.1",
+    "tsx": "4.22.4"
+  }
+}
