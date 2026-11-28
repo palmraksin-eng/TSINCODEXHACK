@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Elderly Care Copilot · Demo check-in</title>
+  <style>
+    body { font: 1rem/1.5 system-ui, sans-serif; max-width: 45rem; margin: 2rem auto; padding: 0 1rem; }
+    button { font: inherit; padding: .75rem 1rem; margin-right: .5rem; }
+    #start { font-weight: 650; }
+    audio { display: block; margin: 1rem 0; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Demo check-in</h1>
+    <p>Play the role of Yai with synthetic details. Microphone audio is sent to OpenAI for the live conversation, and a transcript is saved locally.</p>
+    <button id="start" type="button">Start check-in call</button>
+    <button id="hangup" type="button" disabled>Hang up</button>
+    <p id="status" role="status">Ready.</p>
+    <audio id="remote" autoplay controls></audio>
+    <h2>Transcript</h2>
+    <ol id="transcript" lang="th"></ol>
+    <section id="result" hidden>
+      <h2>Call summary</h2>
+      <p id="summary"></p>
+      <h3>Medication</h3>
+      <ul id="medication"></ul>
+      <h3>Mood</h3>
+      <p id="mood"></p>
+      <h3>Issues</h3>
+      <ul id="issues"></ul>
+      <h3>Appointments</h3>
+      <ul id="appointments"></ul>
+    </section>
+  </main>
+  <script type="module" src="/call/client.js"></script>
+</body>
+</html>

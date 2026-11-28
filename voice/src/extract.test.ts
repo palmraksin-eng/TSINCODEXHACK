@@ -6,7 +6,29 @@ const { transcript, startedAt, extraction } = callRecords[4];
 const input = { transcript, elder, callDate: startedAt.slice(0, 10) };
 
 beforeEach(() => vi.stubEnv("OPENAI_EXTRACT_MODEL", "mock-model"));
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
+test("sends a strict Zod v4 format through the official SDK", async () => {
+  vi.stubEnv("OPENAI_API_KEY", "synthetic-test-key");
+  const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({
+    object: "response",
+    output: [{
+      type: "message",
+      role: "assistant",
+      content: [{ type: "output_text", text: JSON.stringify(extraction) }],
+    }],
+  }));
+  vi.stubGlobal("fetch", fetch);
+
+  await expect(extractCall(input)).resolves.toEqual(extraction);
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toMatchObject({
+    text: { format: { strict: true, schema: { type: "object", additionalProperties: false } } },
+  });
+});
 
 test("extracts a validated reply with the configured model and context", async () => {
   const send = vi.fn().mockResolvedValue(JSON.stringify(extraction));
