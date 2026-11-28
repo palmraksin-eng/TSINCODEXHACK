@@ -6,7 +6,7 @@
 ![Doolae care team dashboard: Today’s plan and shared care queue](docs/screenshots/care-dashboard.png)
 -->
 
-**Demo video:** [Watch the demo](VIDEO_LINK_HERE)
+**Demo video:** [Watch the demo](https://drive.google.com/file/d/1HEUk7ic5Jr-cKRFTeJlj_4NIVMjPDfAO/view?usp=drive_link)
 
 [![Demo checks](https://github.com/palmraksin-eng/TSINCODEXHACK/actions/workflows/checks.yml/badge.svg)](https://github.com/palmraksin-eng/TSINCODEXHACK/actions/workflows/checks.yml)
 
